@@ -1,5 +1,5 @@
 import { type Browser, type BrowserContext, chromium } from "playwright";
-import { applyRequestPolicy } from "./request-policy";
+import { applyRequestPolicy, type RequestPolicy } from "./request-policy";
 
 export const VIEWPORT = { width: 1280, height: 800 };
 
@@ -7,7 +7,7 @@ export interface BrowserProvider {
   readonly name: string;
   /** False for engines without rendering: no layout, no screenshots, no visual lens. */
   readonly rendersLayout: boolean;
-  newContext(options?: { blockMedia?: boolean }): Promise<BrowserContext>;
+  newContext(options?: Partial<RequestPolicy>): Promise<BrowserContext>;
   close(): Promise<void>;
 }
 
@@ -43,7 +43,7 @@ export class ChromiumProvider implements BrowserProvider {
     }
   }
 
-  async newContext(options: { blockMedia?: boolean } = {}): Promise<BrowserContext> {
+  async newContext(options: Partial<RequestPolicy> = {}): Promise<BrowserContext> {
     const context = await this.browser.newContext({
       viewport: VIEWPORT,
       userAgent: this.userAgent,
@@ -51,7 +51,7 @@ export class ChromiumProvider implements BrowserProvider {
       ignoreHTTPSErrors: true,
       serviceWorkers: "block",
     });
-    await applyRequestPolicy(context, { blockMedia: options.blockMedia ?? false });
+    await applyRequestPolicy(context, { ...options, blockMedia: options.blockMedia ?? false });
     return context;
   }
 

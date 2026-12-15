@@ -1,10 +1,14 @@
 import { join } from "node:path";
-import type { Page } from "playwright";
+import type { BrowserContext, Page } from "playwright";
 import type { BrowserProvider } from "../browser/browser";
+import type { BlockedRequest } from "../browser/request-policy";
+import { settle } from "../browser/settle";
+import { autofillToken, isPaymentToken } from "../core/autofill";
 import type { Logger } from "../core/logger";
 import { mapPool } from "../core/pool";
 import type {
   ElementInfo,
+  FieldInfo,
   Finding,
   FindingDraft,
   Flow,
@@ -48,6 +52,32 @@ const PAYMENT =
 const JOURNEY_FORMS = new Set(["contact", "quote", "booking", "login", "signup", "checkout"]);
 const ZERO = { structural: 0, visual: 0, overall: 0 };
 
+/** Requests the network guard aborted, per flow context. A step that triggered one did not happen. */
+const guardStops = new WeakMap<BrowserContext, BlockedRequest[]>();
+
+function guardStopCount(page: Page): number {
+  return guardStops.get(page.context())?.length ?? 0;
+}
+
+/**
+ * Marks the step as not performed when the guard stopped one of its requests. With
+ * navigationOnly, background calls (analytics, beacons) don't count: only a blocked page load does.
+ */
+function stoppedByGuard(
+  page: Page,
+  step: Step,
+  stopsBefore: number,
+  navigationOnly = false,
+): boolean {
+  const stopped = (guardStops.get(page.context()) ?? [])
+    .slice(stopsBefore)
+    .some((r) => !navigationOnly || r.resourceType === "document");
+  if (!stopped) return false;
+  step.performed = false;
+  step.note = "not performed: request blocked by the safety guard (safe mode)";
+  return true;
+}
+
 function stepFinding(
   flow: Flow,
   step: Step,
@@ -62,6 +92,8 @@ function stepFinding(
     rect: null,
   };
 }
+
+const isPaymentField = (field: FieldInfo) => isPaymentToken(autofillToken(field.autocomplete));
 
 /** Replays each flow in a fresh context. Never performs irreversible steps by default. */
 export class PlaywrightTracer implements FlowTracer {
@@ -86,7 +118,13 @@ export class PlaywrightTracer implements FlowTracer {
   }
 
   private async traceOne(flow: Flow, pages: readonly PageSnapshot[], options: TraceOptions) {
-    const context = await this.browser.newContext({ blockMedia: true });
+    const stops: BlockedRequest[] = [];
+    const context = await this.browser.newContext({
+      blockMedia: true,
+      blockMutations: !options.allowSubmit,
+      onBlocked: (blocked) => stops.push(blocked),
+    });
+    guardStops.set(context, stops);
     const page = await context.newPage();
     const steps: Step[] = [];
     const findings: Finding[] = [];
@@ -99,10 +137,16 @@ export class PlaywrightTracer implements FlowTracer {
       score: ZERO,
     };
     try {
-      await this.reachStart(page, flow, steps, findings, options);
+      if (!(await this.reachStart(page, flow, steps, findings, options)))
+        return { flow: out, findings };
       if (flow.formIndex >= 0) {
         const form = pages.find((p) => p.url === flow.startUrl)?.forms[flow.formIndex];
         if (!form) throw new Error("form not found in crawl snapshot");
+        await page
+          .locator("form")
+          .nth(form.index)
+          .waitFor({ state: "visible", timeout: STEP_TIMEOUT })
+          .catch(() => {});
         await this.traceForm(page, flow, form, steps, findings, options);
       } else if (flow.cta) {
         const clicked = await this.traceCta(page, flow, steps, findings, options);
@@ -124,14 +168,17 @@ export class PlaywrightTracer implements FlowTracer {
     return { flow: out, findings };
   }
 
-  /** Arrives the way a visitor does: clicking from the home page along the flow's route. */
+  /**
+   * Arrives the way a visitor does: clicking from the home page along the flow's route.
+   * Returns false when the guard stopped a click on the way, so the flow must not go on.
+   */
   private async reachStart(
     page: Page,
     flow: Flow,
     steps: Step[],
     findings: Finding[],
     options: TraceOptions,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const from = flow.route[0]?.url ?? flow.startUrl;
     await navigate(page, from, options.timeoutMs);
     steps.push(gotoStep(from));
@@ -153,16 +200,19 @@ export class PlaywrightTracer implements FlowTracer {
       const found = await locate(page, hop.target);
       if (found) {
         step.locator = found.strategy;
+        const stopsBefore = guardStopCount(page);
         await Promise.all([
           page
             .waitForURL((url) => url.toString() !== hop.url, { timeout: options.timeoutMs })
             .catch(() => {}),
           found.locator.click({ timeout: STEP_TIMEOUT }).catch(() => {}),
         ]);
+        if (stoppedByGuard(page, step, stopsBefore, true)) return false;
       }
       if (found && normalizeUrl(page.url(), hop.url, origin) === expected) {
         step.performed = true;
         step.note = `landed on ${page.url()}`;
+        await settle(page);
         await dismissConsent(page);
         continue;
       }
@@ -179,8 +229,9 @@ export class PlaywrightTracer implements FlowTracer {
       await navigate(page, flow.startUrl, options.timeoutMs);
       steps.push(gotoStep(flow.startUrl));
       await dismissConsent(page);
-      return;
+      return true;
     }
+    return true;
   }
 
   /**
@@ -264,11 +315,13 @@ export class PlaywrightTracer implements FlowTracer {
     }
     step.locator = found.strategy;
     try {
+      const stopsBefore = guardStopCount(page);
       await Promise.all([
         page.waitForLoadState("domcontentloaded", { timeout: options.timeoutMs }).catch(() => {}),
         found.locator.click({ timeout: STEP_TIMEOUT }),
       ]);
       await page.waitForTimeout(300);
+      if (stoppedByGuard(page, step, stopsBefore)) return false;
       step.performed = true;
       step.note = `landed on ${page.url()}`;
       return true;
@@ -296,6 +349,7 @@ export class PlaywrightTracer implements FlowTracer {
     options: TraceOptions,
   ): Promise<void> {
     const scope = page.locator("form").nth(form.index);
+    const hasPaymentField = form.fields.some(isPaymentField);
     for (const field of form.fields) {
       const isChoice = field.type === "checkbox" || field.type === "radio";
       if (isChoice && !field.required) continue;
@@ -316,6 +370,10 @@ export class PlaywrightTracer implements FlowTracer {
         note: "",
       };
       steps.push(step);
+      if (isPaymentField(field)) {
+        step.note = "not performed: payment field (never filled)";
+        continue;
+      }
       const found = await locate(scope, field, page);
       if (!found) {
         step.note = "unreachable: no locator matched";
@@ -384,15 +442,17 @@ export class PlaywrightTracer implements FlowTracer {
       submit.note = "not performed: payment and orders are never submitted";
       return;
     }
-    const safe = flow.kind === "search";
+    const safe = flow.kind === "search" && !hasPaymentField;
     if (!safe && !options.allowSubmit) {
       submit.note = "not performed: irreversible step (safe mode)";
       return;
     }
+    const stopsBefore = guardStopCount(page);
     await Promise.all([
       page.waitForLoadState("domcontentloaded", { timeout: options.timeoutMs }).catch(() => {}),
       found.locator.click({ timeout: STEP_TIMEOUT }),
     ]);
+    if (stoppedByGuard(page, submit, stopsBefore)) return;
     submit.performed = true;
     submit.note = `landed on ${page.url()}`;
   }
@@ -439,11 +499,13 @@ export class PlaywrightTracer implements FlowTracer {
       return false;
     }
     try {
+      const stopsBefore = guardStopCount(page);
       await Promise.all([
         page.waitForLoadState("domcontentloaded", { timeout: options.timeoutMs }).catch(() => {}),
         found.locator.click({ timeout: STEP_TIMEOUT }),
       ]);
       await page.waitForTimeout(300);
+      if (stoppedByGuard(page, step, stopsBefore)) return false;
       step.performed = true;
       step.note = `landed on ${page.url()}`;
       return true;
