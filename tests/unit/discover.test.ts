@@ -404,6 +404,44 @@ describe("purchase journey", () => {
     expect(flows[0]?.kind).toBe("checkout");
     expect(flows[0]?.cta?.name).toBe("Jetzt kaufen");
   });
+  test("never takes a form asking for personal data as the add-to-cart", () => {
+    const request = form({
+      action: "/demande",
+      fields: [
+        field({ tag: "select", type: "", name: "Sujet", options: ["Prix", "Délai"] }),
+        field({ type: "email", name: "E-mail", fieldName: "email" }),
+      ],
+      submit: { role: "button", name: "Envoyer", text: "Envoyer", css: "#send" },
+    });
+    const flows = new HeuristicDiscoverer().discover([
+      page({ productData: true, forms: [request] }),
+    ]);
+    expect(flows.some((f) => f.addsToCart)).toBe(false);
+  });
+  test("starts the purchase at a control the platform marks as add-to-cart, whatever its label", () => {
+    const flows = new HeuristicDiscoverer().discover([
+      page({
+        url: "https://shop.example/",
+        elements: [
+          element({ name: "Ajouter au panier", text: "Ajouter au panier", css: "#label" }),
+        ],
+      }),
+      page({
+        url: "https://shop.example/products/tee",
+        elements: [
+          element({
+            name: "Προσθήκη στο καλάθι",
+            text: "Προσθήκη στο καλάθι",
+            css: "#marked",
+            commerce: "add-to-cart",
+          }),
+        ],
+      }),
+    ]);
+    expect(flows[0]?.startUrl).toBe("https://shop.example/products/tee");
+    expect(flows[0]?.cta?.css).toBe("#marked");
+    expect(flows[0]?.addsToCart).toBe(true);
+  });
   test("ignores the product data heuristic without product data or with several candidates", () => {
     expect(
       new HeuristicDiscoverer().discover([page({ forms: [variantForm("Jetzt kaufen")] })]),

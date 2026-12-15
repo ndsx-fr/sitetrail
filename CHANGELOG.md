@@ -6,6 +6,29 @@ its own `version` field.
 ## [Unreleased]
 
 ### Added
+- Shop roles read from the platforms' own markup (Magento, WooCommerce, PrestaShop, Shopware,
+  Salesforce SFRA, Shopify, Snipcart): add-to-cart, cart and checkout controls are found
+  whatever their label.
+- After adding to the cart, the journey follows what the click changed (a cart counter, a
+  mini-cart that opened), then the links that belong to the cart page rather than to the site
+  navigation, so custom routes in any language lead to the checkout.
+- Each add-to-cart step records its evidence: the request it sent and the commerce events the
+  page fired (GA4, Meta, TikTok, Pinterest, Klaviyo, Segment, WooCommerce, Magento, PrestaShop,
+  SFRA), read even with trackers blocked.
+
+### Changed
+- In safe mode only the add-to-cart click may send a request, whatever endpoint the shop uses;
+  payments and order placement stay blocked during it. Order endpoints of the common platforms
+  (WooCommerce, Magento, BigCommerce, Shopware, SFRA, Medusa, Saleor, commercetools, Shopify
+  checkout) are always blocked, and the browser payment sheet never opens.
+- The product-page heuristic never takes a form asking for personal data as the add-to-cart.
+
+### Fixed
+- A cart journey found from the page structure stopped after adding to the cart when its label
+  was not in the vocabulary.
+- An add-to-cart button labelled "Buy" or "Acheter" was skipped as irreversible.
+
+### Added
 - Form fields are read through their `autocomplete` tokens first (`new-password`,
   `current-password`, `street-address`, `cc-number`...), whatever the page language: flow
   classification and fake data no longer depend on French or English labels alone.

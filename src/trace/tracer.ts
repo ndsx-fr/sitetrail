@@ -1,6 +1,11 @@
 import { join } from "node:path";
-import type { BrowserContext, Page } from "playwright";
+import type { BrowserContext, Page, Request } from "playwright";
 import type { BrowserProvider } from "../browser/browser";
+import {
+  ADD_TO_CART_SIGNALS,
+  installCommerceProbe,
+  readCommerceSignals,
+} from "../browser/commerce-signals";
 import type { BlockedRequest } from "../browser/request-policy";
 import { settle } from "../browser/settle";
 import { autofillToken, isPaymentToken } from "../core/autofill";
@@ -17,7 +22,7 @@ import type {
   TracedFlow,
 } from "../core/types";
 import { normalizeUrl } from "../core/url";
-import { extractPage } from "../crawl/extract";
+import { type ExtractResult, extractPage } from "../crawl/extract";
 import { dismissConsent, navigate, takeScreenshot } from "../crawl/page-reader";
 import { classifyForm } from "../discover/discoverer";
 import { ADD_TO_CART, GO_TO_CHECKOUT, IRREVERSIBLE, VIEW_CART } from "../discover/vocabulary";
@@ -52,11 +57,19 @@ const PAYMENT =
 const JOURNEY_FORMS = new Set(["contact", "quote", "booking", "login", "signup", "checkout"]);
 const ZERO = { structural: 0, visual: 0, overall: 0 };
 
-/** Requests the network guard aborted, per flow context. A step that triggered one did not happen. */
-const guardStops = new WeakMap<BrowserContext, BlockedRequest[]>();
+/**
+ * The safety guard of one flow context: the requests it aborted (a step that triggered one did
+ * not happen), and whether the add-to-cart click is under way, the one mutation let through.
+ */
+interface FlowGuard {
+  stops: BlockedRequest[];
+  addingToCart: boolean;
+}
+
+const guards = new WeakMap<BrowserContext, FlowGuard>();
 
 function guardStopCount(page: Page): number {
-  return guardStops.get(page.context())?.length ?? 0;
+  return guards.get(page.context())?.stops.length ?? 0;
 }
 
 /**
@@ -69,7 +82,7 @@ function stoppedByGuard(
   stopsBefore: number,
   navigationOnly = false,
 ): boolean {
-  const stopped = (guardStops.get(page.context()) ?? [])
+  const stopped = (guards.get(page.context())?.stops ?? [])
     .slice(stopsBefore)
     .some((r) => !navigationOnly || r.resourceType === "document");
   if (!stopped) return false;
@@ -118,13 +131,15 @@ export class PlaywrightTracer implements FlowTracer {
   }
 
   private async traceOne(flow: Flow, pages: readonly PageSnapshot[], options: TraceOptions) {
-    const stops: BlockedRequest[] = [];
+    const guard: FlowGuard = { stops: [], addingToCart: false };
     const context = await this.browser.newContext({
       blockMedia: true,
       blockMutations: !options.allowSubmit,
-      onBlocked: (blocked) => stops.push(blocked),
+      allowReversible: () => guard.addingToCart,
+      onBlocked: (blocked) => guard.stops.push(blocked),
     });
-    guardStops.set(context, stops);
+    guards.set(context, guard);
+    await installCommerceProbe(context);
     const page = await context.newPage();
     const steps: Step[] = [];
     const findings: Finding[] = [];
@@ -149,8 +164,11 @@ export class PlaywrightTracer implements FlowTracer {
           .catch(() => {});
         await this.traceForm(page, flow, form, steps, findings, options);
       } else if (flow.cta) {
+        const productPage = flow.addsToCart
+          ? { url: page.url(), snapshot: await page.evaluate(extractPage) }
+          : null;
         const clicked = await this.traceCta(page, flow, steps, findings, options);
-        if (clicked) await this.continueJourney(page, flow, steps, findings, options);
+        if (clicked) await this.continueJourney(page, flow, steps, findings, options, productPage);
       }
       out.screenshot = await takeScreenshot(
         page,
@@ -244,6 +262,7 @@ export class PlaywrightTracer implements FlowTracer {
     steps: Step[],
     findings: Finding[],
     options: TraceOptions,
+    productPage: { url: string; snapshot: ExtractResult } | null,
   ): Promise<void> {
     const clicked = new Set(flow.cta ? [flow.cta.css, flow.cta.name] : []);
     for (let hop = 0; hop < MAX_JOURNEY_HOPS; hop++) {
@@ -258,11 +277,10 @@ export class PlaywrightTracer implements FlowTracer {
         return;
       }
       // only a real cart journey (it began with "add to cart") must lead to a checkout page
-      if (flow.kind !== "checkout" || !ADD_TO_CART.test(flow.cta?.name || flow.cta?.text || ""))
-        return;
-      const next = nextCheckoutControl(
-        snapshot.elements.filter((el) => !clicked.has(el.css) && !clicked.has(el.name)),
-      );
+      if (!flow.addsToCart) return;
+      // what the add-to-cart click changed on the product page: a cart counter, a mini-cart
+      const before = hop === 0 && productPage?.url === page.url() ? productPage.snapshot : null;
+      const next = nextCheckoutControl(snapshot, before, clicked, productPage?.snapshot ?? null);
       if (!next) {
         steps.push({
           action: "click",
@@ -494,22 +512,50 @@ export class PlaywrightTracer implements FlowTracer {
       );
     }
     const isLink = cta.role === "link";
-    if (!isLink && IRREVERSIBLE.test(cta.name || cta.text) && !options.allowSubmit) {
+    // adding to the cart is reversible, whatever the button says ("Buy", "Acheter")
+    if (
+      !isLink &&
+      !flow.addsToCart &&
+      IRREVERSIBLE.test(cta.name || cta.text) &&
+      !options.allowSubmit
+    ) {
       step.note = "not performed: irreversible step (safe mode)";
       return false;
     }
+    const guard = guards.get(page.context());
+    const sent: string[] = [];
+    const recordSent = (request: Request) => {
+      if (request.method() !== "GET")
+        sent.push(`${request.method()} ${new URL(request.url()).pathname}`);
+    };
     try {
       const stopsBefore = guardStopCount(page);
+      const signalsBefore = flow.addsToCart ? (await readCommerceSignals(page)).length : 0;
+      if (guard && flow.addsToCart) guard.addingToCart = true;
+      page.on("request", recordSent);
       await Promise.all([
         page.waitForLoadState("domcontentloaded", { timeout: options.timeoutMs }).catch(() => {}),
         found.locator.click({ timeout: STEP_TIMEOUT }),
       ]);
-      await page.waitForTimeout(300);
+      await settle(page);
+      if (guard) guard.addingToCart = false;
+      page.off("request", recordSent);
       if (stoppedByGuard(page, step, stopsBefore)) return false;
       step.performed = true;
       step.note = `landed on ${page.url()}`;
+      if (flow.addsToCart) {
+        const signals = (await readCommerceSignals(page))
+          .slice(signalsBefore)
+          .filter((name) => ADD_TO_CART_SIGNALS.has(name));
+        const evidence = [...new Set([...sent, ...signals])];
+        step.note += evidence.length
+          ? `; added to cart: ${evidence.join(", ")}`
+          : "; no cart request or event seen";
+      }
       return true;
     } catch (error) {
+      if (guard) guard.addingToCart = false;
+      page.off("request", recordSent);
       step.note = `unreachable: ${(error as Error).message.split("\n")[0]}`;
       findings.push(
         stepFinding(flow, step, {
@@ -537,21 +583,92 @@ function gotoStep(url: string): Step {
   };
 }
 
-/** Prefers "checkout" over "view cart"; never a payment or order confirmation button. */
-function nextCheckoutControl(elements: readonly ElementInfo[]): ElementInfo | null {
-  const usable = elements.filter(
+/** Elements more numerous than this appeared at once: the page was re-rendered, not updated. */
+const MAX_APPEARED = 25;
+
+/**
+ * The next control toward the checkout, never a payment or order confirmation. Strongest signal
+ * first: the platform's own checkout markup or a checkout label, the platform's checkout form or
+ * URL, its cart markup or a cart label, then what the
+ * add-to-cart click changed (a cart counter, a mini-cart that opened), then a cart URL, and last
+ * the links that belong to this page rather than to the site's navigation, seen on `sitewide`.
+ */
+export function nextCheckoutControl(
+  snapshot: Pick<ExtractResult, "elements" | "forms">,
+  before: Pick<ExtractResult, "elements"> | null,
+  exclude: ReadonlySet<string> = new Set(),
+  sitewide: Pick<ExtractResult, "elements"> | null = null,
+): ElementInfo | null {
+  const usable = snapshot.elements.filter(
     (el) =>
       el.visible &&
       ["link", "button"].includes(el.role) &&
+      !exclude.has(el.css) &&
+      !exclude.has(el.name) &&
+      el.commerce !== "add-to-cart" &&
       !PAYMENT.test(el.name || el.text) &&
       !ADD_TO_CART.test(el.name || el.text) &&
       (el.role === "link" ||
         !IRREVERSIBLE.test(el.name || el.text) ||
-        GO_TO_CHECKOUT.test(el.name || el.text)),
+        GO_TO_CHECKOUT.test(el.name || el.text) ||
+        el.commerce === "checkout" ||
+        submitsToCheckout(el, snapshot.forms)),
   );
+  const label = (el: ElementInfo) => el.name || el.text;
+  const linksFirst = (els: ElementInfo[]) =>
+    els.find((el) => el.role === "link" && el.href) ?? els[0];
   return (
-    usable.find((el) => GO_TO_CHECKOUT.test(el.name || el.text)) ??
-    usable.find((el) => VIEW_CART.test(el.name || el.text)) ??
+    usable.find((el) => el.commerce === "checkout" || GO_TO_CHECKOUT.test(label(el))) ??
+    usable.find((el) => submitsToCheckout(el, snapshot.forms) || hrefSegment(el, CHECKOUT_SLUG)) ??
+    usable.find((el) => el.commerce === "cart" || VIEW_CART.test(label(el))) ??
+    (before ? linksFirst(changedSince(usable, before)) : undefined) ??
+    usable.find((el) => hrefSegment(el, CART_SLUG)) ??
+    (sitewide ? linksFirst(notOn(usable, sitewide)) : undefined) ??
     null
   );
+}
+
+/** Controls absent from another page of the site: this page's own content, not its navigation. */
+function notOn(usable: readonly ElementInfo[], other: Pick<ExtractResult, "elements">) {
+  const elsewhere = new Set(other.elements.flatMap((el) => [el.href, el.name || el.text]));
+  return usable.filter(
+    (el) => !elsewhere.has(el.role === "link" && el.href ? el.href : el.name || el.text),
+  );
+}
+
+/** Platform conventions for the cart's checkout button: Shopify names it, others post to it. */
+function submitsToCheckout(el: ElementInfo, forms: ExtractResult["forms"]): boolean {
+  const form = el.formIndex >= 0 ? forms[el.formIndex] : undefined;
+  if (!form || form.submit?.css !== el.css) return false;
+  return (
+    form.controlNames.includes("checkout") || hrefSegment({ href: form.action }, CHECKOUT_SLUG)
+  );
+}
+
+const CHECKOUT_SLUG = new Set(["checkout", "checkouts", "kasse", "caisse", "commande"]);
+const CART_SLUG = new Set(["cart", "basket", "bag", "panier", "warenkorb", "carrito", "carrello"]);
+
+function hrefSegment(el: Pick<ElementInfo, "href">, slugs: ReadonlySet<string>): boolean {
+  if (!el.href) return false;
+  try {
+    const segments = new URL(el.href, "http://x").pathname.toLowerCase().split("/");
+    return segments.some((segment) => slugs.has(segment.replace(/\.[a-z]+$/, "")));
+  } catch {
+    return false;
+  }
+}
+
+/** Controls whose label changed (a cart counter) first, then controls that just appeared. */
+function changedSince(
+  usable: readonly ElementInfo[],
+  before: Pick<ExtractResult, "elements">,
+): ElementInfo[] {
+  const labelBefore = new Map(
+    before.elements.filter((el) => el.visible).map((el) => [el.css, el.name || el.text]),
+  );
+  const changed = usable.filter(
+    (el) => labelBefore.has(el.css) && labelBefore.get(el.css) !== (el.name || el.text),
+  );
+  const appeared = usable.filter((el) => !labelBefore.has(el.css));
+  return [...changed, ...(appeared.length <= MAX_APPEARED ? appeared : [])];
 }

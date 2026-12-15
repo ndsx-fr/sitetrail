@@ -32,6 +32,11 @@ export interface ElementInfo extends Target {
   nonSemanticClickable: boolean;
   rect: Rect;
   formIndex: number;
+  /**
+   * Role in a shop, from the platform's own markup (ids, classes, data attributes, form names);
+   * empty when unknown.
+   */
+  commerce: "" | "add-to-cart" | "cart" | "checkout";
 }
 
 export interface FieldInfo extends Target {
@@ -142,6 +147,11 @@ export interface Flow {
   /** Index of the form on startUrl, or -1 for call-to-action flows. */
   formIndex: number;
   cta: Target | null;
+  /**
+   * The call to action puts a product in the cart, decided at discovery from the page's
+   * structure or wording: the tracer may let its request through, then heads for the checkout.
+   */
+  addsToCart?: boolean;
   /** The links a visitor clicks from the home page to reach startUrl, in order. Empty from home. */
   route: FlowEntry[];
 }

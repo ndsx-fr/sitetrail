@@ -1,6 +1,7 @@
 import { ADDRESS_TOKENS, autofillToken, isPaymentToken } from "../core/autofill";
 import type {
   ElementInfo,
+  FieldInfo,
   Flow,
   FlowEntry,
   FlowKind,
@@ -124,10 +125,23 @@ export function isAddToCartForm(form: FormInfo): boolean {
   return names.includes("add") && names.includes("id");
 }
 
+function asksForPersonalData(field: FieldInfo): boolean {
+  return (
+    field.tag === "textarea" ||
+    ["email", "tel", "password"].includes(field.type) ||
+    autofillToken(field.autocomplete) !== ""
+  );
+}
+
 function productFormSubmit(page: PageSnapshot): Target | null {
   if (!page.productData) return null;
+  // an add-to-cart form never asks who you are: one that does is a request, and would be sent
   const candidates = page.forms.filter(
-    (f) => f.submit && f.fields.some((field) => field.tag === "select" || field.type === "number"),
+    (f) =>
+      f.submit &&
+      f.fields.some((field) => field.tag === "select" || field.type === "number") &&
+      !f.fields.some(asksForPersonalData) &&
+      classifyForm(f, page) === null,
   );
   return candidates.length === 1 ? (candidates[0]?.submit ?? null) : null;
 }
@@ -140,12 +154,17 @@ function purchaseFlow(page: PageSnapshot, cta: Target): Flow {
     startUrl: page.url,
     formIndex: -1,
     cta,
+    addsToCart: true,
     route: [],
   };
 }
 
 /** The first product page with an "add to cart" control: where a purchase starts. */
 function purchaseJourney(pages: readonly PageSnapshot[]): Flow | null {
+  for (const page of pages) {
+    const marked = page.elements.find((el) => el.visible && el.commerce === "add-to-cart");
+    if (marked) return purchaseFlow(page, target(marked));
+  }
   for (const page of pages) {
     const form = page.forms.find((f) => f.submit && isAddToCartForm(f));
     if (form?.submit) return purchaseFlow(page, form.submit);
