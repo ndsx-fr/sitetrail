@@ -5,6 +5,27 @@ its own `version` field.
 
 ## [Unreleased]
 
+### Added
+- Form fields are read through their `autocomplete` tokens first (`new-password`,
+  `current-password`, `street-address`, `cc-number`...), whatever the page language: flow
+  classification and fake data no longer depend on French or English labels alone.
+- Check: `missing-autocomplete`, for personal-data fields an agent or a browser cannot autofill.
+- Add-to-cart forms are recognized by their endpoint (`/cart/add`, `?add-to-cart=`) and by
+  platform control names on hidden inputs and submit buttons (Shopify `id` + `add`,
+  WooCommerce `add-to-cart`), not only by the button label.
+
+### Changed
+- Safe mode is enforced in the browser: requests that would change server state (POST, PUT,
+  PATCH, DELETE from a page or script, anything to a payment provider) are aborted, whatever the
+  button says. Reversible cart edits, GraphQL queries and hosted search stay allowed. The
+  label check remains as a first hint.
+- Payment fields are never filled, and a form holding one is never submitted in safe mode.
+
+### Fixed
+- Flows on client-side rendered sites (Nuxt, Next...): after a click changes the URL, the tracer
+  waits for the new page to render before filling it, instead of acting on the page that is
+  leaving.
+
 ## [0.2.0] - 2026-12-15
 
 ### Added
