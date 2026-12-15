@@ -2,6 +2,8 @@
 export interface RobotsPolicy {
   isAllowed(url: string): boolean;
   crawlDelayMs: number;
+  /** Absolute URLs from `Sitemap:` lines (they apply to every user agent). */
+  sitemaps: string[];
 }
 
 interface Rule {
@@ -16,8 +18,8 @@ interface Group {
   crawlDelayMs: number;
 }
 
-const ALLOW_ALL: RobotsPolicy = { isAllowed: () => true, crawlDelayMs: 0 };
-const DISALLOW_ALL: RobotsPolicy = { isAllowed: () => false, crawlDelayMs: 0 };
+const ALLOW_ALL: RobotsPolicy = { isAllowed: () => true, crawlDelayMs: 0, sitemaps: [] };
+const DISALLOW_ALL: RobotsPolicy = { isAllowed: () => false, crawlDelayMs: 0, sitemaps: [] };
 
 function toRegex(pattern: string): RegExp {
   const anchored = pattern.endsWith("$");
@@ -26,6 +28,15 @@ function toRegex(pattern: string): RegExp {
     .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&"))
     .join(".*");
   return new RegExp(`^${body}${anchored ? "$" : ""}`);
+}
+
+function parseSitemapLines(text: string): string[] {
+  const urls: string[] = [];
+  for (const rawLine of text.split(/\r?\n/)) {
+    const match = rawLine.replace(/#.*/, "").match(/^\s*sitemap\s*:\s*(\S+)/i);
+    if (match?.[1]) urls.push(match[1]);
+  }
+  return urls;
 }
 
 function parseGroups(text: string): Group[] {
@@ -66,9 +77,11 @@ export function parseRobots(text: string, userAgent = "sitetrail"): RobotsPolicy
   const chosen = own.length > 0 ? own : groups.filter((g) => g.agents.includes("*"));
   const rules = chosen.flatMap((g) => g.rules);
   const crawlDelayMs = Math.max(0, ...chosen.map((g) => g.crawlDelayMs));
-  if (rules.length === 0) return { ...ALLOW_ALL, crawlDelayMs };
+  const sitemaps = parseSitemapLines(text);
+  if (rules.length === 0) return { ...ALLOW_ALL, crawlDelayMs, sitemaps };
   return {
     crawlDelayMs,
+    sitemaps,
     isAllowed(url: string): boolean {
       const { pathname, search } = new URL(url);
       const path = pathname + search;

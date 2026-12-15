@@ -10,6 +10,9 @@ export interface ExtractResult {
   hoverOnlyMenus: string[];
   docWidth: number;
   docHeight: number;
+  canonical: string;
+  robotsMeta: string;
+  productData: boolean;
 }
 
 /**
@@ -298,10 +301,40 @@ export function extractPage(): ExtractResult {
     ),
   );
 
-  const links = Array.from(
-    document.querySelectorAll("a[href]"),
-    (a) => (a as HTMLAnchorElement).href,
-  );
+  // rel=nofollow/ugc/sponsored: search engines treat them as "do not follow", so does the crawl.
+  const links = Array.from(document.querySelectorAll("a[href]"))
+    .filter((a) => !/\b(nofollow|ugc|sponsored)\b/i.test(a.getAttribute("rel") ?? ""))
+    .map((a) => (a as HTMLAnchorElement).href);
+
+  const canonical =
+    (document.querySelector('link[rel~="canonical" i][href]') as HTMLLinkElement | null)?.href ??
+    "";
+  const robotsMeta = Array.from(
+    document.querySelectorAll('meta[name="robots" i], meta[name="googlebot" i]'),
+    (m) => m.getAttribute("content") ?? "",
+  ).join(",");
+  const isProductType = (value: unknown): boolean =>
+    value === "Product" ||
+    (Array.isArray(value) && value.some((v) => v === "Product")) ||
+    (typeof value === "string" && /schema\.org\/Product$/i.test(value));
+  const hasProduct = (node: unknown, depth = 0): boolean => {
+    if (!node || typeof node !== "object" || depth > 6) return false;
+    if (Array.isArray(node)) return node.some((n) => hasProduct(n, depth + 1));
+    const record = node as Record<string, unknown>;
+    return (
+      isProductType(record["@type"]) ||
+      Object.values(record).some((v) => typeof v === "object" && hasProduct(v, depth + 1))
+    );
+  };
+  const productData =
+    Boolean(document.querySelector('[itemtype*="schema.org/Product" i]')) ||
+    Array.from(document.querySelectorAll('script[type="application/ld+json"]')).some((script) => {
+      try {
+        return hasProduct(JSON.parse(script.textContent ?? ""));
+      } catch {
+        return false;
+      }
+    });
 
   return {
     title: clean(document.title),
@@ -313,6 +346,9 @@ export function extractPage(): ExtractResult {
     hoverOnlyMenus,
     docWidth: document.documentElement.scrollWidth,
     docHeight: document.documentElement.scrollHeight,
+    canonical,
+    robotsMeta,
+    productData,
   };
 }
 

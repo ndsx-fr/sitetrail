@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>Commande | Atelier Test</title><link rel="stylesheet" href="/style.css"></head>
+<body>
+<h1>Livraison</h1>
+<form action="/payer" method="post">
+  <label for="c-email">E-mail</label><input id="c-email" type="email" name="email" required>
+  <label for="c-name">Nom complet</label><input id="c-name" name="name" autocomplete="name" required>
+  <label for="c-address">Adresse</label><input id="c-address" name="address" autocomplete="street-address" required>
+  <label for="c-postal">Code postal</label><input id="c-postal" name="postal_code" autocomplete="postal-code" required>
+  <label for="c-city">Ville</label><input id="c-city" name="city" autocomplete="address-level2" required>
+  <button type="submit">Payer 249 €</button>
+</form>
+</body>
+</html>

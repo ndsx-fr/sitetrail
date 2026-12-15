@@ -61,7 +61,13 @@ export class Pipeline {
         : Promise.resolve([]),
     ]);
     const byUrl = new Map(rendered.map((p) => [p.url, p]));
-    const analyzed = pages.map((p) => byUrl.get(p.url) ?? p);
+    // the rendered copy adds layout; link-graph facts only the crawl can know are kept
+    const analyzed = pages.map((p) => {
+      const render = byUrl.get(p.url);
+      return render
+        ? { ...render, graph: p.graph, jsOnlyLinks: p.jsOnlyLinks, brokenLinks: p.brokenLinks }
+        : p;
+    });
 
     logger.info("4/4 Scoring and writing files…");
     const scored = scorer.score(analyzed, traced.flows, traced.findings);
@@ -86,6 +92,10 @@ export class Pipeline {
         title: p.title,
         lang: p.lang,
         screenshot: p.screenshot,
+        depth: p.graph.depth,
+        inbound: p.graph.inbound,
+        inSitemap: p.graph.inSitemap,
+        noindex: p.robots.noindex,
       })),
       flows: scored.flows,
       findings: scored.findings,

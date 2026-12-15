@@ -28,13 +28,14 @@ export class ChromiumVisualPass implements VisualPass {
       const snapshots = await mapPool(urls, options.concurrency, async (url, index) => {
         const page = await context.newPage();
         try {
-          await navigate(page, url, options.timeoutMs);
+          const { robotsHeader } = await navigate(page, url, options.timeoutMs);
           const consent = await dismissConsent(page);
           const snapshot = await readPage(page, {
             consent,
             screenshotDir: join(options.outDir, "screens"),
             screenshotName: `visual-${String(index + 1).padStart(3, "0")}`,
             layout: true,
+            robotsHeader,
           });
           snapshot.url = url;
           return snapshot;

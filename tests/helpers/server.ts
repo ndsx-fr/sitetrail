@@ -12,6 +12,11 @@ export function serveFixture(name: "site" | "site-fixed" = "site") {
       const file = Bun.file(join(ROOT, path.endsWith("/") ? `${path}index.html` : path));
       if (req.method !== "GET" || !(await file.exists()))
         return new Response("Not found", { status: 404 });
+      // sitemaps need absolute URLs, and the port is random
+      if (path.endsWith(".xml")) {
+        const xml = (await file.text()).replaceAll("{{origin}}", new URL(req.url).origin);
+        return new Response(xml, { headers: { "content-type": "application/xml" } });
+      }
       return new Response(file);
     },
   });

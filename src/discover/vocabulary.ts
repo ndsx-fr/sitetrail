@@ -25,6 +25,15 @@ export const CTA_VOCABULARY: ReadonlyArray<{ kind: FlowKind; pattern: RegExp }> 
   { kind: "contact", pattern: /(contact|nous [ée]crire|write to us|get in touch)/i },
 ];
 
+/** "Add to cart" buttons: the action that makes a page a product page. Reversible, safe to click. */
+export const ADD_TO_CART =
+  /(ajouter au panier|ajouter [àa] mon panier|add to (cart|bag|basket)|in den warenkorb|a[ñn]adir al carrito)/i;
+/** Links and buttons that move from the cart to the checkout form (not the payment itself). */
+export const GO_TO_CHECKOUT =
+  /(passer (la |ma )?commande|valider (mon |le )?panier|proc[ée]der au paiement|commander|checkout|check out|proceed to checkout|go to checkout)/i;
+export const VIEW_CART =
+  /(voir (le |mon )?panier|mon panier|\bpanier\b|view (my )?(cart|bag|basket)|\bcart\b|\bbasket\b)/i;
+
 export const QUOTE_WORDS = /(devis|quote|estimate|estimation|budget)/i;
 export const BOOKING_WORDS = /(r[ée]serv|book|rendez-vous|appointment|cr[ée]neau|slot)/i;
 export const SIGNUP_WORDS = /(inscri|cr[ée]er|sign ?up|register|create)/i;

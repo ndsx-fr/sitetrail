@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { ChromiumProvider } from "../../src/browser/browser";
 import { silentLogger } from "../../src/core/logger";
 import { parseRobots } from "../../src/core/robots";
+import { SitemapSeeds } from "../../src/core/sitemap";
 import type { Trail } from "../../src/core/types";
 import { PlaywrightCrawler } from "../../src/crawl/crawler";
 import { HeuristicDiscoverer } from "../../src/discover/discoverer";
@@ -28,7 +29,13 @@ describe("pipeline on the fixture site", () => {
       readFileSync(join(import.meta.dir, "../fixtures/site/robots.txt"), "utf8"),
     );
     const pipeline = new Pipeline({
-      crawler: new PlaywrightCrawler(browser, robots, silentLogger, 0),
+      crawler: new PlaywrightCrawler(
+        browser,
+        robots,
+        silentLogger,
+        0,
+        new SitemapSeeds([], "Sitetrail/test", 5000),
+      ),
       discoverer: new HeuristicDiscoverer(),
       tracer: new PlaywrightTracer(browser, silentLogger),
       scorer: new DetectorScorer(DEFAULT_DETECTORS),
@@ -40,7 +47,7 @@ describe("pipeline on the fixture site", () => {
         url: server.url,
         engine: "chromium",
         maxPages: 20,
-        maxDepth: 3,
+        maxDepth: 4,
         concurrency: 4,
         timeoutMs: 10_000,
         allowSubmit: false,
@@ -59,11 +66,49 @@ describe("pipeline on the fixture site", () => {
     const urls = trail.pages.map((p) => new URL(p.url).pathname).sort();
     expect(urls).toEqual([
       "/",
+      "/ancienne-promo.html",
+      "/boutique.html",
+      "/commande.html",
       "/contact.html",
       "/devis.html",
       "/login.html",
+      "/panier.html",
       "/services/cuisine.html",
+      "/shop/chaise.html",
     ]);
+  });
+
+  test("seeds the crawl from the sitemap index and maps the link graph", () => {
+    const byPath = new Map(trail.pages.map((p) => [new URL(p.url).pathname, p]));
+    expect(byPath.get("/ancienne-promo.html")).toMatchObject({ inSitemap: true, inbound: 0 });
+    expect(byPath.get("/")?.depth).toBe(0);
+    expect(byPath.get("/shop/chaise.html")?.depth).toBe(2);
+  });
+
+  test("walks a purchase from the home page to the checkout form, never paying", () => {
+    const checkout = trail.flows.find((f) => f.kind === "checkout");
+    expect(checkout?.status).toBe("traced");
+    expect(checkout?.route.map((r) => r.target.name)).toEqual(["Boutique", "Chaise en chêne"]);
+    const clicks = checkout?.steps.filter((s) => s.action === "click").map((s) => s.target?.name);
+    expect(clicks).toEqual([
+      "Boutique",
+      "Chaise en chêne",
+      "Ajouter au panier",
+      "Voir le panier",
+      "Passer commande",
+    ]);
+    const fills = checkout?.steps.filter((s) => s.action === "fill") ?? [];
+    expect(fills.length).toBe(5);
+    expect(fills.every((s) => s.performed)).toBe(true);
+    const pay = checkout?.steps.at(-1);
+    expect(pay?.action).toBe("submit");
+    expect(pay?.performed).toBe(false);
+  });
+
+  test("enters form flows by clicking from the home page", () => {
+    const contact = trail.flows.find((f) => f.kind === "contact");
+    expect(contact?.route.map((r) => r.target.name)).toEqual(["Contact"]);
+    expect(contact?.steps[1]).toMatchObject({ action: "click", performed: true });
   });
 
   test("discovers the business flows", () => {
@@ -103,8 +148,12 @@ describe("pipeline on the fixture site", () => {
       "occluded-target",
       "consent-wall",
       "no-semantic-locator",
+      "js-only-links",
+      "broken-link",
+      "orphan-page",
+      "missing-product-data",
     ]) {
-      expect(rules.has(rule)).toBe(true);
+      expect([...rules]).toContain(rule);
     }
   });
 
@@ -128,6 +177,6 @@ describe("pipeline on the fixture site", () => {
     }
     const shot = trail.pages[0]?.screenshot?.path;
     expect(shot && existsSync(join(outDir, shot))).toBe(true);
-    expect(JSON.parse(readFileSync(join(outDir, "trail.json"), "utf8")).version).toBe("0.1");
+    expect(JSON.parse(readFileSync(join(outDir, "trail.json"), "utf8")).version).toBe("0.2");
   });
 });

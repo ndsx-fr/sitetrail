@@ -3,9 +3,20 @@ import type { Page } from "playwright";
 import type { BrowserProvider } from "../browser/browser";
 import type { Logger } from "../core/logger";
 import { mapPool } from "../core/pool";
-import type { Finding, FindingDraft, Flow, PageSnapshot, Step, TracedFlow } from "../core/types";
+import type {
+  ElementInfo,
+  Finding,
+  FindingDraft,
+  Flow,
+  PageSnapshot,
+  Step,
+  TracedFlow,
+} from "../core/types";
+import { normalizeUrl } from "../core/url";
+import { extractPage } from "../crawl/extract";
 import { dismissConsent, navigate, takeScreenshot } from "../crawl/page-reader";
-import { IRREVERSIBLE } from "../discover/vocabulary";
+import { classifyForm } from "../discover/discoverer";
+import { ADD_TO_CART, GO_TO_CHECKOUT, IRREVERSIBLE, VIEW_CART } from "../discover/vocabulary";
 import { fakeValue } from "./fake-data";
 import { locate } from "./locate";
 
@@ -30,6 +41,11 @@ export interface FlowTracer {
 }
 
 const STEP_TIMEOUT = 3000;
+/** Product → cart → checkout form: a few hops at most, never the payment. */
+const MAX_JOURNEY_HOPS = 3;
+const PAYMENT =
+  /(payer|paiement|pay now|pay |place order|confirmer (la |ma )?commande|complete (the )?(order|purchase)|acheter maintenant)/i;
+const JOURNEY_FORMS = new Set(["contact", "quote", "booking", "login", "signup", "checkout"]);
 const ZERO = { structural: 0, visual: 0, overall: 0 };
 
 function stepFinding(
@@ -83,23 +99,14 @@ export class PlaywrightTracer implements FlowTracer {
       score: ZERO,
     };
     try {
-      await navigate(page, flow.startUrl, options.timeoutMs);
-      steps.push({
-        action: "goto",
-        url: flow.startUrl,
-        target: null,
-        value: "",
-        performed: true,
-        locator: "none",
-        note: "",
-      });
-      await dismissConsent(page);
+      await this.reachStart(page, flow, steps, findings, options);
       if (flow.formIndex >= 0) {
         const form = pages.find((p) => p.url === flow.startUrl)?.forms[flow.formIndex];
         if (!form) throw new Error("form not found in crawl snapshot");
         await this.traceForm(page, flow, form, steps, findings, options);
       } else if (flow.cta) {
-        await this.traceCta(page, flow, steps, findings, options);
+        const clicked = await this.traceCta(page, flow, steps, findings, options);
+        if (clicked) await this.continueJourney(page, flow, steps, findings, options);
       }
       out.screenshot = await takeScreenshot(
         page,
@@ -115,6 +122,169 @@ export class PlaywrightTracer implements FlowTracer {
     }
     if (steps.some((s) => s.note.startsWith("unreachable"))) out.status = "failed";
     return { flow: out, findings };
+  }
+
+  /** Arrives the way a visitor does: clicking from the home page along the flow's route. */
+  private async reachStart(
+    page: Page,
+    flow: Flow,
+    steps: Step[],
+    findings: Finding[],
+    options: TraceOptions,
+  ): Promise<void> {
+    const from = flow.route[0]?.url ?? flow.startUrl;
+    await navigate(page, from, options.timeoutMs);
+    steps.push(gotoStep(from));
+    await dismissConsent(page);
+    const origin = new URL(from).origin;
+
+    for (const [index, hop] of flow.route.entries()) {
+      const expected = flow.route[index + 1]?.url ?? flow.startUrl;
+      const step: Step = {
+        action: "click",
+        url: hop.url,
+        target: hop.target,
+        value: "",
+        performed: false,
+        locator: "none",
+        note: "",
+      };
+      steps.push(step);
+      const found = await locate(page, hop.target);
+      if (found) {
+        step.locator = found.strategy;
+        await Promise.all([
+          page
+            .waitForURL((url) => url.toString() !== hop.url, { timeout: options.timeoutMs })
+            .catch(() => {}),
+          found.locator.click({ timeout: STEP_TIMEOUT }).catch(() => {}),
+        ]);
+      }
+      if (found && normalizeUrl(page.url(), hop.url, origin) === expected) {
+        step.performed = true;
+        step.note = `landed on ${page.url()}`;
+        await dismissConsent(page);
+        continue;
+      }
+      step.note = "link did not lead to the next page; went to the flow page directly";
+      findings.push(
+        stepFinding(flow, step, {
+          rule: "unusable-entry-link",
+          lens: "structural",
+          severity: "major",
+          title: "A link on the way to this flow could not be followed",
+          fix: "Use a plain <a href> to the page, visible and not covered, so an agent can click its way in.",
+        }),
+      );
+      await navigate(page, flow.startUrl, options.timeoutMs);
+      steps.push(gotoStep(flow.startUrl));
+      await dismissConsent(page);
+      return;
+    }
+  }
+
+  /**
+   * After a call to action, keeps going like a visitor: fills the form it leads to, or for a
+   * purchase walks cart → checkout. Stops before anything irreversible.
+   */
+  private async continueJourney(
+    page: Page,
+    flow: Flow,
+    steps: Step[],
+    findings: Finding[],
+    options: TraceOptions,
+  ): Promise<void> {
+    const clicked = new Set(flow.cta ? [flow.cta.css, flow.cta.name] : []);
+    for (let hop = 0; hop < MAX_JOURNEY_HOPS; hop++) {
+      await page.waitForLoadState("domcontentloaded").catch(() => {});
+      const snapshot = await page.evaluate(extractPage);
+      const form = snapshot.forms.find((f) => {
+        const kind = classifyForm(f, { url: page.url(), title: snapshot.title });
+        return kind !== null && JOURNEY_FORMS.has(kind);
+      });
+      if (form) {
+        await this.traceForm(page, flow, form, steps, findings, options);
+        return;
+      }
+      // only a real cart journey (it began with "add to cart") must lead to a checkout page
+      if (flow.kind !== "checkout" || !ADD_TO_CART.test(flow.cta?.name || flow.cta?.text || ""))
+        return;
+      const next = nextCheckoutControl(
+        snapshot.elements.filter((el) => !clicked.has(el.css) && !clicked.has(el.name)),
+      );
+      if (!next) {
+        steps.push({
+          action: "click",
+          url: page.url(),
+          target: null,
+          value: "",
+          performed: false,
+          locator: "none",
+          note: "unreachable: no cart or checkout link found after adding to cart",
+        });
+        findings.push(
+          stepFinding(flow, steps.at(-1) as Step, {
+            rule: "no-path-to-checkout",
+            lens: "structural",
+            severity: "critical",
+            title: "After adding to cart, no visible link or button leads to the checkout",
+            fix: 'Show a clear "View cart" or "Checkout" link once a product is added, as a real link or button.',
+          }),
+        );
+        return;
+      }
+      clicked.add(next.css);
+      if (next.name) clicked.add(next.name);
+      if (!(await this.clickTarget(page, flow, next, steps, findings, options))) return;
+    }
+  }
+
+  private async clickTarget(
+    page: Page,
+    flow: Flow,
+    target: ElementInfo,
+    steps: Step[],
+    findings: Finding[],
+    options: TraceOptions,
+  ): Promise<boolean> {
+    const step: Step = {
+      action: "click",
+      url: page.url(),
+      target: { role: target.role, name: target.name, text: target.text, css: target.css },
+      value: "",
+      performed: false,
+      locator: "none",
+      note: "",
+    };
+    steps.push(step);
+    const found = await locate(page, step.target as NonNullable<Step["target"]>);
+    if (!found) {
+      step.note = "unreachable: element not found";
+      return false;
+    }
+    step.locator = found.strategy;
+    try {
+      await Promise.all([
+        page.waitForLoadState("domcontentloaded", { timeout: options.timeoutMs }).catch(() => {}),
+        found.locator.click({ timeout: STEP_TIMEOUT }),
+      ]);
+      await page.waitForTimeout(300);
+      step.performed = true;
+      step.note = `landed on ${page.url()}`;
+      return true;
+    } catch (error) {
+      step.note = `unreachable: ${(error as Error).message.split("\n")[0]}`;
+      findings.push(
+        stepFinding(flow, step, {
+          rule: "blocked-interaction",
+          lens: "visual",
+          severity: "critical",
+          title: "A step of the purchase could not be clicked (hidden, covered or disabled)",
+          fix: "Make sure the cart and checkout controls are visible, enabled and not covered.",
+        }),
+      );
+      return false;
+    }
   }
 
   private async traceForm(
@@ -209,6 +379,11 @@ export class PlaywrightTracer implements FlowTracer {
       return;
     }
     submit.locator = found.strategy;
+    // a checkout form submits a payment or an order: never, even with --allow-submit
+    if (flow.kind === "checkout") {
+      submit.note = "not performed: payment and orders are never submitted";
+      return;
+    }
     const safe = flow.kind === "search";
     if (!safe && !options.allowSubmit) {
       submit.note = "not performed: irreversible step (safe mode)";
@@ -228,9 +403,9 @@ export class PlaywrightTracer implements FlowTracer {
     steps: Step[],
     findings: Finding[],
     options: TraceOptions,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const cta = flow.cta;
-    if (!cta) return;
+    if (!cta) return false;
     const step: Step = {
       action: "click",
       url: page.url(),
@@ -244,7 +419,7 @@ export class PlaywrightTracer implements FlowTracer {
     const found = await locate(page, cta);
     if (!found) {
       step.note = "unreachable: call to action not found";
-      return;
+      return false;
     }
     step.locator = found.strategy;
     if (found.strategy === "css") {
@@ -261,15 +436,17 @@ export class PlaywrightTracer implements FlowTracer {
     const isLink = cta.role === "link";
     if (!isLink && IRREVERSIBLE.test(cta.name || cta.text) && !options.allowSubmit) {
       step.note = "not performed: irreversible step (safe mode)";
-      return;
+      return false;
     }
     try {
       await Promise.all([
         page.waitForLoadState("domcontentloaded", { timeout: options.timeoutMs }).catch(() => {}),
         found.locator.click({ timeout: STEP_TIMEOUT }),
       ]);
+      await page.waitForTimeout(300);
       step.performed = true;
       step.note = `landed on ${page.url()}`;
+      return true;
     } catch (error) {
       step.note = `unreachable: ${(error as Error).message.split("\n")[0]}`;
       findings.push(
@@ -281,6 +458,38 @@ export class PlaywrightTracer implements FlowTracer {
           fix: "Make sure the element is visible, enabled and not covered by an overlay.",
         }),
       );
+      return false;
     }
   }
+}
+
+function gotoStep(url: string): Step {
+  return {
+    action: "goto",
+    url,
+    target: null,
+    value: "",
+    performed: true,
+    locator: "none",
+    note: "",
+  };
+}
+
+/** Prefers "checkout" over "view cart"; never a payment or order confirmation button. */
+function nextCheckoutControl(elements: readonly ElementInfo[]): ElementInfo | null {
+  const usable = elements.filter(
+    (el) =>
+      el.visible &&
+      ["link", "button"].includes(el.role) &&
+      !PAYMENT.test(el.name || el.text) &&
+      !ADD_TO_CART.test(el.name || el.text) &&
+      (el.role === "link" ||
+        !IRREVERSIBLE.test(el.name || el.text) ||
+        GO_TO_CHECKOUT.test(el.name || el.text)),
+  );
+  return (
+    usable.find((el) => GO_TO_CHECKOUT.test(el.name || el.text)) ??
+    usable.find((el) => VIEW_CART.test(el.name || el.text)) ??
+    null
+  );
 }

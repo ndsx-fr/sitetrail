@@ -4,7 +4,16 @@ import type { Detector } from "./detector";
 
 export const SEVERITY_WEIGHT: Record<Severity, number> = { critical: 15, major: 7, minor: 3 };
 const SEVERITY_ORDER: Record<Severity, number> = { critical: 0, major: 1, minor: 2 };
-const PAGE_LEVEL = new Set(["captcha", "consent-wall", "hover-only-menu", "missing-lang"]);
+const PAGE_LEVEL = new Set([
+  "captcha",
+  "consent-wall",
+  "hover-only-menu",
+  "missing-lang",
+  "js-only-links",
+  "orphan-page",
+  "deep-page",
+  "missing-product-data",
+]);
 
 export interface ScoreResult {
   findings: Finding[];

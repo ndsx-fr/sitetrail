@@ -5,6 +5,7 @@ import { findLightpanda, LightpandaProvider } from "./browser/lightpanda";
 import { HELP, parseCli } from "./cli-args";
 import { ConsoleLogger } from "./core/logger";
 import { fetchRobots } from "./core/robots";
+import { SitemapSeeds } from "./core/sitemap";
 import type { RunOptions } from "./core/types";
 import { PlaywrightCrawler } from "./crawl/crawler";
 import { ChromiumVisualPass } from "./crawl/visual-pass";
@@ -43,7 +44,13 @@ async function main(): Promise<number> {
   const crawlBrowser = await crawlEngine(options.engine, options.headed, browser, logger);
   try {
     const pipeline = new Pipeline({
-      crawler: new PlaywrightCrawler(crawlBrowser, robots.policy, logger),
+      crawler: new PlaywrightCrawler(
+        crawlBrowser,
+        robots.policy,
+        logger,
+        100,
+        new SitemapSeeds(robots.policy.sitemaps, USER_AGENT_TAG, options.timeoutMs),
+      ),
       visualPass: new ChromiumVisualPass(browser, logger),
       discoverer: new HeuristicDiscoverer(),
       tracer: new PlaywrightTracer(browser, logger),

@@ -1,4 +1,5 @@
 import type { Detector } from "./detector";
+import * as crawl from "./detectors/crawl";
 import * as structural from "./detectors/structural";
 import * as visual from "./detectors/visual";
 
@@ -11,6 +12,11 @@ export const DEFAULT_DETECTORS: readonly Detector[] = [
   structural.formWithoutSubmit,
   structural.missingTitle,
   structural.missingLang,
+  crawl.jsOnlyLinks,
+  crawl.brokenLink,
+  crawl.orphanPage,
+  crawl.deepPage,
+  crawl.missingProductData,
   visual.iconOnlyControl,
   visual.tinyTarget,
   visual.occludedTarget,

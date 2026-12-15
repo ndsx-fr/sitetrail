@@ -45,7 +45,7 @@ describe.skipIf(!binary)("pipeline with Lightpanda crawling", () => {
         url: server.url,
         engine: "lightpanda",
         maxPages: 20,
-        maxDepth: 3,
+        maxDepth: 4,
         concurrency: 4,
         timeoutMs: 10_000,
         allowSubmit: false,

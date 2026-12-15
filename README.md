@@ -58,6 +58,22 @@ Report: ./sitetrail-out/report.html
 | `placeholder-only-label` | visual | Labels that vanish once the field is filled. |
 | `captcha` | visual | A CAPTCHA blocks the flow. |
 | `consent-wall` | visual | A cookie banner covers the page. |
+| `js-only-links` | structural | Links that only exist after JavaScript runs: agents and fetchers that read raw HTML never see them. |
+| `broken-link` | structural | An internal link that leads to an error page. |
+| `orphan-page` | structural | In the sitemap, but no page links to it. |
+| `deep-page` | structural | More than 3 clicks from the home page. |
+| `missing-product-data` | structural | A product page without schema.org Product data (price, stock). |
+| `no-path-to-checkout` | structural | After "add to cart", nothing leads to the checkout. |
+| `unusable-entry-link` | structural | A link on the way to a flow cannot be followed. |
+
+## How it explores your site
+
+- **Like a search engine:** it reads your sitemaps and `robots.txt`, honors `noindex` and
+  `nofollow`, folds redirects and duplicate URLs (`rel=canonical`) into one page, and maps how
+  many clicks each page is from home.
+- **Like a visitor:** each flow starts on the home page and clicks its way to the form, the way a
+  person or an agent would. For shops, it walks product → add to cart → cart → checkout and fills
+  the checkout form with fake data. It never pays or confirms an order.
 
 ## Before and after
 
@@ -84,7 +100,7 @@ With [Lightpanda](https://lightpanda.io) on your PATH (or `LIGHTPANDA_BIN`), Sit
 ```
 -o, --out <dir>         Output directory (default: ./sitetrail-out)
     --max-pages <n>     Pages to crawl (default: 30)
-    --max-depth <n>     Link depth from the start page (default: 3)
+    --max-depth <n>     Link depth from the start page (default: 4)
 -c, --concurrency <n>   Pages in parallel (default: 4)
     --timeout <ms>      Navigation timeout (default: 15000)
     --allow-submit      Perform final submit steps (staging only)

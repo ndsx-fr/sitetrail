@@ -2,15 +2,37 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { Page } from "playwright";
 import { VIEWPORT } from "../browser/browser";
-import type { ConsentInfo, PageSnapshot, Screenshot } from "../core/types";
+import type { ConsentInfo, PageSnapshot, RobotsDirectives, Screenshot } from "../core/types";
 import { extractPage, markConsentButton } from "./extract";
 
 const MAX_SCREENSHOT_HEIGHT = 4000;
 
-export async function navigate(page: Page, url: string, timeoutMs: number): Promise<number> {
+export interface Navigation {
+  status: number;
+  /** The HTML the server sent, before any script ran (what simple fetchers and LLM tools see). */
+  html: string;
+  robotsHeader: string;
+}
+
+export async function navigate(page: Page, url: string, timeoutMs: number): Promise<Navigation> {
   const response = await page.goto(url, { waitUntil: "domcontentloaded", timeout: timeoutMs });
   await page.waitForLoadState("load", { timeout: Math.min(3000, timeoutMs) }).catch(() => {});
-  return response?.status() ?? 0;
+  if (!response) return { status: 0, html: "", robotsHeader: "" };
+  const isHtml = /html/i.test(response.headers()["content-type"] ?? "");
+  return {
+    status: response.status(),
+    html: isHtml ? await response.text().catch(() => "") : "",
+    robotsHeader: response.headers()["x-robots-tag"] ?? "",
+  };
+}
+
+/** Parses comma-separated robots directives from meta tags and headers. */
+export function parseRobotsDirectives(...sources: string[]): RobotsDirectives {
+  const tokens = sources.join(",").toLowerCase();
+  return {
+    noindex: /\b(noindex|none)\b/.test(tokens),
+    nofollow: /\b(nofollow|none)\b/.test(tokens),
+  };
 }
 
 /** Dismisses a consent banner the way a user would. */
@@ -54,6 +76,7 @@ export async function readPage(
     screenshotDir: string | null;
     screenshotName: string;
     layout: boolean;
+    robotsHeader: string;
   },
 ): Promise<PageSnapshot> {
   const data = await page.evaluate(extractPage);
@@ -79,5 +102,11 @@ export async function readPage(
     docWidth: data.docWidth,
     screenshot,
     layout: options.layout,
+    canonical: data.canonical,
+    robots: parseRobotsDirectives(data.robotsMeta, options.robotsHeader),
+    productData: data.productData,
+    jsOnlyLinks: [],
+    brokenLinks: [],
+    graph: { depth: -1, inbound: 0, inSitemap: false, complete: true },
   };
 }

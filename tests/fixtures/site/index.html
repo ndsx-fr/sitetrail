@@ -30,5 +30,14 @@
   <button onclick="this.parentElement.remove()">Refuser</button>
   <button onclick="this.parentElement.remove()">Accepter</button>
 </div>
+<script>
+  // navigation built from data, as single-page apps do: absent from the HTML the server sends
+  const shop = document.createElement("a");
+  shop.href = ["", "boutique.html"].join("/");
+  shop.textContent = "Boutique";
+  const item = document.createElement("li");
+  item.append(shop);
+  document.querySelector("nav ul").append(item);
+</script>
 </body>
 </html>

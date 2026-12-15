@@ -11,7 +11,7 @@ Usage: sitetrail <url> [options]
 Options:
   -o, --out <dir>         Output directory (default: ./sitetrail-out)
       --max-pages <n>     Pages to crawl (default: 30)
-      --max-depth <n>     Link depth from the start page (default: 3)
+      --max-depth <n>     Link depth from the start page (default: 4)
   -c, --concurrency <n>   Pages in parallel (default: 4)
   -e, --engine <name>     auto, lightpanda or chromium (default: auto: Lightpanda for the
                           crawl when installed, Chromium for flows and visual checks)
@@ -66,7 +66,7 @@ export function parseCli(argv: string[]) {
         url,
         engine,
         maxPages: Math.max(1, intOption(values["max-pages"], 30, "max-pages")),
-        maxDepth: intOption(values["max-depth"], 3, "max-depth"),
+        maxDepth: intOption(values["max-depth"], 4, "max-depth"),
         concurrency: Math.max(1, Math.min(16, intOption(values.concurrency, 4, "concurrency"))),
         timeoutMs: Math.max(1000, intOption(values.timeout, 15_000, "timeout")),
         allowSubmit: values["allow-submit"],

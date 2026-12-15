@@ -1,11 +1,21 @@
-import type { ElementInfo, Flow, FlowKind, FormInfo, PageSnapshot } from "../core/types";
-import { BOOKING_WORDS, CTA_VOCABULARY, GOALS, QUOTE_WORDS, SIGNUP_WORDS } from "./vocabulary";
+import type { ElementInfo, Flow, FlowEntry, FlowKind, FormInfo, PageSnapshot } from "../core/types";
+import { normalizeUrl } from "../core/url";
+import {
+  ADD_TO_CART,
+  BOOKING_WORDS,
+  CTA_VOCABULARY,
+  GOALS,
+  QUOTE_WORDS,
+  SIGNUP_WORDS,
+} from "./vocabulary";
 
 export interface FlowDiscoverer {
   discover(pages: readonly PageSnapshot[]): Flow[];
 }
 
 const SEARCH_NAMES = /^(q|s|search|query|recherche|keywords?)$/i;
+const ADDRESS_FIELD =
+  /(address|adresse|street|rue|postal|postcode|zip|code-?postal|city|ville|country|pays|shipping|billing|livraison|facturation)/i;
 
 export function classifyForm(
   form: FormInfo,
@@ -46,14 +56,25 @@ export function classifyForm(
   ) {
     if (hasEmail || fields.some((f) => f.type === "tel")) return "booking";
   }
+  const addressFields = fields.filter((f) =>
+    ADDRESS_FIELD.test(`${f.fieldName} ${f.name} ${f.type === "text" ? "" : f.type}`),
+  ).length;
+  if (addressFields >= 2 && (hasEmail || fields.some((f) => f.type === "tel"))) return "checkout";
   if (QUOTE_WORDS.test(context) && (hasEmail || hasTextarea)) return "quote";
   if (hasEmail && hasTextarea) return "contact";
   return null;
 }
 
-function ctaKind(el: ElementInfo): FlowKind | null {
+/** A link to a #fragment of the page it is on (table of contents, heading anchor) is not an action. */
+function isSamePageAnchor(el: ElementInfo, pageUrl: string): boolean {
+  if (!el.href.includes("#")) return false;
+  return el.href.split("#")[0] === pageUrl.split("#")[0];
+}
+
+function ctaKind(el: ElementInfo, pageUrl: string): FlowKind | null {
   if (!el.visible || el.formIndex >= 0) return null;
   if (!["link", "button", "generic"].includes(el.role)) return null;
+  if (el.role === "link" && isSamePageAnchor(el, pageUrl)) return null;
   const label = el.name || el.text;
   if (!label || label.length > 60) return null;
   return CTA_VOCABULARY.find((v) => v.pattern.test(label))?.kind ?? null;
@@ -63,6 +84,78 @@ function formSignature(form: FormInfo): string {
   return form.fields.map((f) => `${f.tag}:${f.type}:${f.fieldName}`).join("|");
 }
 
+const target = (el: ElementInfo) => ({ role: el.role, name: el.name, text: el.text, css: el.css });
+
+/** The first product page with a visible "add to cart" button: where a purchase starts. */
+function purchaseJourney(pages: readonly PageSnapshot[]): Flow | null {
+  for (const page of pages) {
+    const button = page.elements.find(
+      (el) => el.visible && el.formIndex < 0 && ADD_TO_CART.test(el.name || el.text),
+    );
+    if (button) {
+      return {
+        id: "",
+        kind: "checkout",
+        goal: GOALS.checkout,
+        startUrl: page.url,
+        formIndex: -1,
+        cta: target(button),
+        route: [],
+      };
+    }
+  }
+  // inside a <form> (common on Shopify and WooCommerce): still a product page
+  for (const page of pages) {
+    const form = page.forms.find(
+      (f) => f.submit && ADD_TO_CART.test(f.submit.name || f.submit.text),
+    );
+    if (form?.submit) {
+      return {
+        id: "",
+        kind: "checkout",
+        goal: GOALS.checkout,
+        startUrl: page.url,
+        formIndex: -1,
+        cta: form.submit,
+        route: [],
+      };
+    }
+  }
+  return null;
+}
+
+/** Shortest chain of visible links from the home page to `url`, as a visitor would click. */
+export function routeTo(url: string, pages: readonly PageSnapshot[]): FlowEntry[] {
+  const home = pages[0];
+  if (!home || home.url === url) return [];
+  const origin = new URL(home.url).origin;
+  const byUrl = new Map(pages.map((p) => [p.url, p]));
+  const cameFrom = new Map<string, FlowEntry>();
+  const queue = [home.url];
+  const visited = new Set(queue);
+  while (queue.length > 0) {
+    const current = queue.shift() as string;
+    const page = byUrl.get(current);
+    if (!page) continue;
+    for (const el of page.elements) {
+      if (!el.visible || el.role !== "link" || !el.href || !el.name) continue;
+      const next = normalizeUrl(el.href, current, origin);
+      if (!next || visited.has(next)) continue;
+      visited.add(next);
+      cameFrom.set(next, { url: current, target: target(el) });
+      if (next === url) return unwind(url, cameFrom);
+      queue.push(next);
+    }
+  }
+  return [];
+}
+
+function unwind(url: string, cameFrom: Map<string, FlowEntry>): FlowEntry[] {
+  const route: FlowEntry[] = [];
+  for (let step = cameFrom.get(url); step; step = cameFrom.get(step.url)) route.unshift(step);
+  return route;
+}
+
 /** Deterministic, offline discovery. See docs/adr/0007-heuristic-discovery-first.md. */
 export class HeuristicDiscoverer implements FlowDiscoverer {
   discover(pages: readonly PageSnapshot[]): Flow[] {
@@ -70,10 +163,17 @@ export class HeuristicDiscoverer implements FlowDiscoverer {
     const seenForms = new Set<string>();
     const formKinds = new Set<FlowKind>();
 
+    // a purchase is traced end to end from the product, which covers the checkout form too
+    const purchase = purchaseJourney(pages);
+    if (purchase) {
+      flows.push(purchase);
+      formKinds.add("checkout");
+    }
+
     for (const page of pages) {
       for (const form of page.forms) {
         const kind = classifyForm(form, page);
-        if (!kind) continue;
+        if (!kind || (kind === "checkout" && purchase)) continue;
         const signature = `${kind}#${formSignature(form)}`;
         if (seenForms.has(signature)) continue;
         seenForms.add(signature);
@@ -85,6 +185,7 @@ export class HeuristicDiscoverer implements FlowDiscoverer {
           startUrl: page.url,
           formIndex: form.index,
           cta: null,
+          route: [],
         });
       }
     }
@@ -92,7 +193,7 @@ export class HeuristicDiscoverer implements FlowDiscoverer {
     const ctaKinds = new Set<FlowKind>();
     for (const page of pages) {
       for (const el of page.elements) {
-        const kind = ctaKind(el);
+        const kind = ctaKind(el, page.url);
         if (!kind || formKinds.has(kind) || ctaKinds.has(kind)) continue;
         if (
           el.href &&
@@ -109,7 +210,8 @@ export class HeuristicDiscoverer implements FlowDiscoverer {
           goal: GOALS[kind],
           startUrl: page.url,
           formIndex: -1,
-          cta: { role: el.role, name: el.name, text: el.text, css: el.css },
+          cta: target(el),
+          route: [],
         });
       }
     }
@@ -118,7 +220,11 @@ export class HeuristicDiscoverer implements FlowDiscoverer {
     return flows.map((flow) => {
       const n = (counts.get(flow.kind) ?? 0) + 1;
       counts.set(flow.kind, n);
-      return { ...flow, id: n === 1 ? flow.kind : `${flow.kind}-${n}` };
+      return {
+        ...flow,
+        id: n === 1 ? flow.kind : `${flow.kind}-${n}`,
+        route: routeTo(flow.startUrl, pages),
+      };
     });
   }
 }

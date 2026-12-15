@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { ChromiumProvider } from "../../src/browser/browser";
 import { silentLogger } from "../../src/core/logger";
 import { parseRobots } from "../../src/core/robots";
+import { SitemapSeeds } from "../../src/core/sitemap";
 import type { Trail } from "../../src/core/types";
 import { PlaywrightCrawler } from "../../src/crawl/crawler";
 import { HeuristicDiscoverer } from "../../src/discover/discoverer";
@@ -28,6 +29,7 @@ beforeAll(async () => {
       parseRobots("User-agent: *\nDisallow: /private/\n"),
       silentLogger,
       0,
+      new SitemapSeeds([], "Sitetrail/test", 5000),
     ),
     discoverer: new HeuristicDiscoverer(),
     tracer: new PlaywrightTracer(browser, silentLogger),
@@ -40,7 +42,7 @@ beforeAll(async () => {
       url: server.url,
       engine: "chromium",
       maxPages: 20,
-      maxDepth: 3,
+      maxDepth: 4,
       concurrency: 4,
       timeoutMs: 10_000,
       allowSubmit: false,

@@ -11,3 +11,4 @@
 | [0007](0007-heuristic-discovery-first.md) | Heuristic flow discovery first, models behind an interface | Accepted |
 | [0008](0008-performance-budget.md) | Performance budget and how we meet it | Accepted |
 | [0009](0009-lightpanda-engine.md) | Lightpanda for the crawl, Chromium for pixels | Accepted |
+| [0010](0010-crawl-like-a-search-engine.md) | Crawl like a search engine, trace like a visitor | Accepted |

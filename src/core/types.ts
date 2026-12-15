@@ -1,5 +1,5 @@
 /** The trail.json contract. See docs/adr/0002-trail-json-single-contract.md. */
-export const TRAIL_VERSION = "0.1";
+export const TRAIL_VERSION = "0.2";
 
 export type Lens = "structural" | "visual";
 export type Severity = "critical" | "major" | "minor";
@@ -73,6 +73,38 @@ export interface PageSnapshot {
   screenshot: Screenshot | null;
   /** False when read by an engine without rendering: visual detectors skip the page. */
   layout: boolean;
+  /** <link rel="canonical">, absolute, or "". */
+  canonical: string;
+  /** From <meta name="robots"> and the X-Robots-Tag header. */
+  robots: RobotsDirectives;
+  /** schema.org Product found in JSON-LD or microdata. */
+  productData: boolean;
+  /** Same-origin links present after rendering but absent from the HTML the server sent. */
+  jsOnlyLinks: string[];
+  /** Internal links on this page that answered 4xx or 5xx. */
+  brokenLinks: BrokenLink[];
+  graph: LinkGraphInfo;
+}
+
+export interface RobotsDirectives {
+  noindex: boolean;
+  nofollow: boolean;
+}
+
+export interface BrokenLink {
+  url: string;
+  status: number;
+}
+
+/** Where the page sits in the site's link graph, the way a search engine sees it. */
+export interface LinkGraphInfo {
+  /** Clicks from the home page, or -1 when no crawled page links to it. */
+  depth: number;
+  /** Crawled pages that link to it. */
+  inbound: number;
+  inSitemap: boolean;
+  /** False when the crawl hit --max-pages: orphan checks are then unreliable. */
+  complete: boolean;
 }
 
 export interface Screenshot {
@@ -86,6 +118,10 @@ export interface PageSummary {
   title: string;
   lang: string;
   screenshot: Screenshot | null;
+  depth: number;
+  inbound: number;
+  inSitemap: boolean;
+  noindex: boolean;
 }
 
 export type FlowKind =
@@ -99,6 +135,13 @@ export interface Flow {
   /** Index of the form on startUrl, or -1 for call-to-action flows. */
   formIndex: number;
   cta: Target | null;
+  /** The links a visitor clicks from the home page to reach startUrl, in order. Empty from home. */
+  route: FlowEntry[];
+}
+
+export interface FlowEntry {
+  url: string;
+  target: Target;
 }
 
 export type StepAction = "goto" | "fill" | "select" | "check" | "click" | "submit";

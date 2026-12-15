@@ -6,7 +6,7 @@ test("defaults and https prefix", () => {
   expect(cli.options).toMatchObject({
     url: "https://example.com",
     maxPages: 30,
-    maxDepth: 3,
+    maxDepth: 4,
     concurrency: 4,
     allowSubmit: false,
   });

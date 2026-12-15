@@ -1,4 +1,5 @@
 import { type Browser, type BrowserContext, chromium } from "playwright";
+import { applyRequestPolicy } from "./request-policy";
 
 export const VIEWPORT = { width: 1280, height: 800 };
 
@@ -50,11 +51,7 @@ export class ChromiumProvider implements BrowserProvider {
       ignoreHTTPSErrors: true,
       serviceWorkers: "block",
     });
-    if (options.blockMedia) {
-      await context.route("**/*", (route) =>
-        route.request().resourceType() === "media" ? route.abort() : route.continue(),
-      );
-    }
+    await applyRequestPolicy(context, { blockMedia: options.blockMedia ?? false });
     return context;
   }
 
