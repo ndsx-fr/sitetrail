@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { isGraphqlQuery, isMutation } from "../../src/browser/request-policy";
+import { isGraphqlQuery, isMutation, isOrderPlacement } from "../../src/browser/request-policy";
 
 const shop = "https://shop.example.fr";
 
@@ -134,5 +134,72 @@ describe("read-only POSTs", () => {
     expect(isGraphqlQuery(JSON.stringify({ query: "# no mutation here\nquery { a }" }))).toBe(true);
     expect(isGraphqlQuery(JSON.stringify({ query: "query mutationLog { a }" }))).toBe(true);
     expect(isGraphqlQuery("[]")).toBe(false);
+  });
+});
+
+describe("isOrderPlacement", () => {
+  const shop = "https://shop.example.com";
+  const post = (path: string, body = "") =>
+    isOrderPlacement({ method: "POST", url: `${shop}${path}`, body });
+
+  test("recognizes each platform's order endpoint", () => {
+    for (const path of [
+      "/?wc-ajax=checkout",
+      "/wp-json/wc/store/v1/checkout",
+      "/?rest_route=/wc/store/v1/checkout",
+      "/rest/default/V1/guest-carts/abc123/payment-information",
+      "/rest/V1/carts/mine/payment-information",
+      "/internalapi/v1/checkout/order",
+      "/checkout/order",
+      "/store-api/checkout/order",
+      "/on/demandware.store/Sites-RefArch-Site/en_US/CheckoutServices-PlaceOrder",
+      "/store/carts/cart_01/complete",
+      "/me/orders",
+      "/checkouts/cn/Z2NwLWV1/submit",
+      "/api/place-order",
+    ]) {
+      expect(post(path)).toBe(true);
+    }
+  });
+
+  test("recognizes order mutations and place-order form fields in the body", () => {
+    expect(
+      post("/graphql", JSON.stringify({ query: "mutation { placeOrder(input: {}) { id } }" })),
+    ).toBe(true);
+    expect(
+      post(
+        "/graphql",
+        JSON.stringify({ query: "mutation { checkoutComplete(id: 1) { order { id } } }" }),
+      ),
+    ).toBe(true);
+    expect(post("/checkout", "billing_email=a&woocommerce_checkout_place_order=1")).toBe(true);
+  });
+
+  test("blocks a PrestaShop payment validation page even with a GET", () => {
+    expect(
+      isOrderPlacement({ method: "GET", url: `${shop}/module/ps_wirepayment/validation` }),
+    ).toBe(true);
+  });
+
+  test("leaves add-to-cart, cart and checkout pages alone", () => {
+    for (const path of [
+      "/cart/add.js",
+      "/?wc-ajax=add_to_cart",
+      "/wp-json/wc/store/v1/cart/add-item",
+      "/checkout/cart/add/uenc/aHR0cA,,/product/12/",
+      "/checkout/line-item/add",
+      "/rest/V1/guest-carts/abc/set-payment-information",
+      "/rest/V1/guest-carts/abc/shipping-information",
+      "/store/carts/cart_01/line-items",
+    ]) {
+      expect(post(path)).toBe(false);
+    }
+    expect(
+      post(
+        "/graphql",
+        JSON.stringify({ query: "mutation { cartLinesAdd(cartId: 1) { cart { id } } }" }),
+      ),
+    ).toBe(false);
+    expect(isOrderPlacement({ method: "GET", url: `${shop}/checkout/order` })).toBe(false);
   });
 });

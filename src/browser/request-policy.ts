@@ -78,6 +78,55 @@ export function isGraphqlQuery(body: string | null | undefined): boolean {
   );
 }
 
+/**
+ * Order placement on the common platforms, documented by each of them: always blocked in safe
+ * mode, even during the add-to-cart click. Add-to-cart endpoints are separate on all of them.
+ */
+const ORDER_PATH = [
+  /\/checkouts\/(c|cn|\d+)\//i, // Shopify checkout (any non-GET)
+  /\/checkouts\/unstable\/graphql/i,
+  /\/wc\/store(\/v\d+)?\/checkout(\/\d+)?\/?$/i, // WooCommerce Store API
+  /\/checkout\/order-pay\//i,
+  /\/V1\/(carts\/mine|guest-carts\/[^/]+)\/(payment-information|order)\/?$/i, // Magento REST
+  /\/internalapi\/v1\/checkout\/order/i, // BigCommerce
+  /\/v3\/checkouts\/[^/]+\/orders/i,
+  /\/(store-api\/)?checkout\/order\/?$/i, // Shopware 6
+  /CheckoutServices-PlaceOrder/i, // Salesforce SFRA
+  /\/checkout\/orders\/v1\/.*\/orders/i,
+  /\/store\/carts\/[^/]+\/complete\/?$/i, // Medusa
+  /\/(me\/|in-store\/key=[^/]+\/)?orders(\/quotes)?\/?$/i, // commercetools, generic REST
+  /place[-_]?order|submit[-_]?order|confirm[-_]?order/i,
+];
+const ORDER_QUERY = /[?&](wc-ajax=checkout(&|$)|rest_route=\/wc\/store(\/v\d+)?\/checkout)/i;
+/** PrestaShop payment modules create the order on their validation page, even with a GET. */
+const ORDER_ANY_METHOD = [/\/module\/[^/]+\/validation/i, /[?&]fc=module&.*controller=validation/i];
+const ORDER_MUTATION =
+  /\b(placeOrder|checkoutComplete\w*|completeCheckout|create(My)?OrderFromCart|orderCreateFromCheckout|SubmitForCompletion|addPaymentToOrder)\b/;
+
+export function isOrderPlacement(req: Pick<MutationRequest, "method" | "url" | "body">): boolean {
+  let url: URL;
+  try {
+    url = new URL(req.url);
+  } catch {
+    return true;
+  }
+  const target = `${url.pathname}${url.search}`;
+  if (ORDER_ANY_METHOD.some((pattern) => pattern.test(target))) return true;
+  if (req.method.toUpperCase() === "GET") return false;
+  if (ORDER_PATH.some((pattern) => pattern.test(url.pathname)) || ORDER_QUERY.test(url.search))
+    return true;
+  const body = req.body ?? "";
+  return body.includes("woocommerce_checkout_place_order") || ORDER_MUTATION.test(body);
+}
+
+export function isPaymentRequest(url: string): boolean {
+  try {
+    return PAYMENT_HOST.test(new URL(url).hostname);
+  } catch {
+    return true;
+  }
+}
+
 function isCartEdit(url: URL): boolean {
   return CART_EDIT_PATH.test(url.pathname) || CART_EDIT_QUERY.test(url.search);
 }
@@ -101,6 +150,11 @@ export interface RequestPolicy {
   blockMedia: boolean;
   /** Aborts requests that would change server state (see isMutation). */
   blockMutations?: boolean;
+  /**
+   * While it returns true, mutations go through, except payments. The tracer opens it only
+   * for the click it knows adds to the cart: whatever endpoint the shop uses, that is reversible.
+   */
+  allowReversible?: () => boolean;
   /** Called with each request aborted by blockMutations. */
   onBlocked?: (blocked: BlockedRequest) => void;
 }
@@ -111,15 +165,18 @@ export async function applyRequestPolicy(
 ): Promise<void> {
   await context.route("**/*", (route) => {
     const request = route.request();
+    const described = {
+      method: request.method(),
+      url: request.url(),
+      resourceType: request.resourceType(),
+      pageUrl: pageUrlOf(request),
+      body: request.postData(),
+    };
     if (
       options.blockMutations &&
-      isMutation({
-        method: request.method(),
-        url: request.url(),
-        resourceType: request.resourceType(),
-        pageUrl: pageUrlOf(request),
-        body: request.postData(),
-      })
+      (isOrderPlacement(described) ||
+        (isMutation(described) &&
+          (isPaymentRequest(described.url) || !options.allowReversible?.())))
     ) {
       options.onBlocked?.({
         url: request.url(),
