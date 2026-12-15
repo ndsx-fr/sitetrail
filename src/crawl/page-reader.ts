@@ -2,6 +2,7 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { Page } from "playwright";
 import { VIEWPORT } from "../browser/browser";
+import { settle } from "../browser/settle";
 import type { ConsentInfo, PageSnapshot, RobotsDirectives, Screenshot } from "../core/types";
 import { extractPage, markConsentButton } from "./extract";
 
@@ -16,7 +17,7 @@ export interface Navigation {
 
 export async function navigate(page: Page, url: string, timeoutMs: number): Promise<Navigation> {
   const response = await page.goto(url, { waitUntil: "domcontentloaded", timeout: timeoutMs });
-  await page.waitForLoadState("load", { timeout: Math.min(3000, timeoutMs) }).catch(() => {});
+  await settle(page, Math.min(3000, timeoutMs));
   if (!response) return { status: 0, html: "", robotsHeader: "" };
   const isHtml = /html/i.test(response.headers()["content-type"] ?? "");
   return {
