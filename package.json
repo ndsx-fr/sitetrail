@@ -1,11 +1,11 @@
 {
   "name": "sitetrail",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Turn any website into a trail AI agents can follow.",
   "license": "MIT",
   "type": "module",
   "bin": {
-    "sitetrail": "./dist/cli.js"
+    "sitetrail": "dist/cli.js"
   },
   "files": [
     "dist",
