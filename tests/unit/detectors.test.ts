@@ -60,6 +60,58 @@ describe("detectors", () => {
     ).toEqual(["placeholder-only-label"]);
   });
 
+  test("personal-data fields without autocomplete are flagged", () => {
+    const rulesForField = (over: Parameters<typeof field>[0]) =>
+      rulesFor(page({ forms: [form({ fields: [field(over)] })] }));
+
+    expect(rulesForField({ type: "email", name: "Email", fieldName: "email" })).toEqual([
+      "missing-autocomplete",
+    ]);
+    expect(rulesForField({ type: "tel", name: "Téléphone", fieldName: "tel" })).toEqual([
+      "missing-autocomplete",
+    ]);
+    expect(rulesForField({ name: "Prénom", fieldName: "prenom" })).toEqual([
+      "missing-autocomplete",
+    ]);
+    expect(rulesForField({ name: "Code postal", fieldName: "zip" })).toEqual([
+      "missing-autocomplete",
+    ]);
+    expect(rulesForField({ type: "email", autocomplete: "email" })).toEqual([]);
+    expect(rulesForField({ type: "email", autocomplete: "shipping email" })).toEqual([]);
+    expect(rulesForField({ name: "Company", fieldName: "company", autocomplete: "off" })).toEqual([
+      "missing-autocomplete",
+    ]);
+  });
+
+  test("search, hidden, checkbox and unrelated fields are not flagged", () => {
+    const rulesForField = (over: Parameters<typeof field>[0]) =>
+      rulesFor(page({ forms: [form({ fields: [field(over)] })] }));
+
+    expect(
+      rulesForField({ type: "search", role: "searchbox", name: "Search", fieldName: "q" }),
+    ).toEqual([]);
+    expect(rulesForField({ type: "hidden", name: "Email", fieldName: "email" })).toEqual([]);
+    expect(
+      rulesForField({ type: "checkbox", name: "Email me offers", fieldName: "email" }),
+    ).toEqual([]);
+    expect(rulesForField({ name: "Message", fieldName: "message" })).toEqual([]);
+  });
+
+  test("password fields suggest both new-password and current-password", () => {
+    const [finding] = DEFAULT_DETECTORS.flatMap((d) =>
+      d.detect(
+        page({
+          forms: [
+            form({ fields: [field({ type: "password", name: "Password", fieldName: "pwd" })] }),
+          ],
+        }),
+      ),
+    );
+    expect(finding?.rule).toBe("missing-autocomplete");
+    expect(finding?.fix).toContain('autocomplete="new-password"');
+    expect(finding?.fix).toContain('autocomplete="current-password"');
+  });
+
   test("an undismissable consent banner is more severe", () => {
     const [dismissed] = DEFAULT_DETECTORS.flatMap((d) =>
       d.detect(page({ consent: { found: true, dismissed: true, text: "" } })),

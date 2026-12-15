@@ -4,9 +4,9 @@
 <body>
 <h1>Demande de devis</h1>
 <form action="/devis" method="post">
-  <label for="d-email">E-mail</label><input id="d-email" type="email" name="email" required>
+  <label for="d-email">E-mail</label><input id="d-email" type="email" name="email" autocomplete="email" required>
   <label for="d-budget">Budget</label><input id="d-budget" type="text" name="budget">
-  <label for="d-ville">Ville</label><input id="d-ville" type="text" name="ville">
+  <label for="d-ville">Ville</label><input id="d-ville" type="text" name="ville" autocomplete="address-level2">
   <label for="d-details">Votre projet</label><textarea id="d-details" name="details"></textarea>
   <input class="trap" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
   <button type="submit">Demander mon devis</button>
