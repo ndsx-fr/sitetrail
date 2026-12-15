@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>Atelier Test | Menuiserie</title><link rel="stylesheet" href="/style.css"></head>
+<body>
+<nav>
+  <ul>
+    <li><a href="/">Accueil</a></li>
+    <li class="menu"><span>Services</span>
+      <div class="sub"><a href="/services/cuisine.html">Cuisines</a></div>
+    </li>
+    <li><a href="/contact.html">Contact</a></li>
+    <li><a href="/devis.html">Demander un devis</a></li>
+    <li><a href="/login.html">Mon compte</a></li>
+    <li><a href="/private/secret.html">Secret</a></li>
+  </ul>
+  <button class="icon-btn" aria-label="Ouvrir le panier"><svg width="20" height="20" aria-hidden="true"><circle cx="10" cy="10" r="8"/></svg></button>
+  <button class="tiny" aria-label="Fermer">x</button>
+  <button><svg width="20" height="20"><rect width="20" height="20"/></svg></button>
+</nav>
+<h1>Menuiserie sur mesure</h1>
+<div class="cta" onclick="location.href='/contact.html'">Réserver une visite</div>
+<footer>
+  <form action="/newsletter" method="post">
+    <label for="nl">Votre e-mail</label>
+    <input id="nl" type="email" name="email" required>
+    <button type="submit">S'abonner</button>
+  </form>
+</footer>
+<div id="cookie-banner">Nous utilisons des cookies.
+  <button onclick="this.parentElement.remove()">Refuser</button>
+  <button onclick="this.parentElement.remove()">Accepter</button>
+</div>
+</body>
+</html>

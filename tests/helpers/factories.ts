@@ -1,0 +1,130 @@
+import type {
+  ElementInfo,
+  FieldInfo,
+  FormInfo,
+  PageSnapshot,
+  TracedFlow,
+  Trail,
+} from "../../src/core/types";
+
+export const element = (over: Partial<ElementInfo> = {}): ElementInfo => ({
+  tag: "button",
+  type: "",
+  role: "button",
+  name: "Send",
+  text: "Send",
+  css: "#send",
+  href: "",
+  nameSource: "content",
+  visible: true,
+  inViewport: true,
+  occluded: false,
+  nonSemanticClickable: false,
+  rect: { x: 0, y: 0, width: 100, height: 40 },
+  formIndex: -1,
+  ...over,
+});
+
+export const field = (over: Partial<FieldInfo> = {}): FieldInfo => ({
+  tag: "input",
+  type: "text",
+  role: "textbox",
+  name: "Name",
+  text: "",
+  css: "#name",
+  fieldName: "name",
+  required: false,
+  options: [],
+  ...over,
+});
+
+export const form = (over: Partial<FormInfo> = {}): FormInfo => ({
+  index: 0,
+  css: "form",
+  action: "",
+  method: "post",
+  fields: [],
+  submit: { role: "button", name: "Send", text: "Send", css: "#send" },
+  text: "",
+  ...over,
+});
+
+export const page = (over: Partial<PageSnapshot> = {}): PageSnapshot => ({
+  url: "https://example.com/",
+  title: "Example",
+  lang: "en",
+  elements: [],
+  forms: [],
+  links: [],
+  captcha: false,
+  hoverOnlyMenus: [],
+  consent: { found: false, dismissed: false, text: "" },
+  docWidth: 1280,
+  screenshot: null,
+  ...over,
+});
+
+export const tracedFlow = (over: Partial<TracedFlow> = {}): TracedFlow => ({
+  id: "contact",
+  kind: "contact",
+  goal: "Send a message to the business",
+  startUrl: "https://example.com/contact",
+  formIndex: 0,
+  cta: null,
+  status: "traced",
+  screenshot: null,
+  error: "",
+  score: { structural: 100, visual: 100, overall: 100 },
+  steps: [
+    {
+      action: "goto",
+      url: "https://example.com/contact",
+      target: null,
+      value: "",
+      performed: true,
+      locator: "none",
+      note: "",
+    },
+    {
+      action: "fill",
+      url: "https://example.com/contact",
+      target: { role: "textbox", name: "Email", text: "", css: "#email" },
+      value: "agent.test@example.com",
+      performed: true,
+      locator: "role",
+      note: "",
+    },
+    {
+      action: "submit",
+      url: "https://example.com/contact",
+      target: { role: "button", name: "Send", text: "Send", css: "#send" },
+      value: "",
+      performed: false,
+      locator: "role",
+      note: "not performed",
+    },
+  ],
+  ...over,
+});
+
+export const trail = (over: Partial<Trail> = {}): Trail => ({
+  $schema: "x",
+  version: "0.1",
+  generatedAt: "2026-12-15T00:00:00.000Z",
+  tool: { name: "sitetrail", version: "0.1.0" },
+  site: { origin: "https://example.com", name: "Example <Shop>" },
+  options: {
+    url: "https://example.com",
+    maxPages: 30,
+    maxDepth: 3,
+    concurrency: 4,
+    timeoutMs: 15000,
+    allowSubmit: false,
+  },
+  stats: { pages: 1, durationMs: 1000 },
+  score: { structural: 90, visual: 80, overall: 85 },
+  pages: [{ url: "https://example.com/contact", title: "Contact", lang: "en", screenshot: null }],
+  flows: [tracedFlow()],
+  findings: [],
+  ...over,
+});

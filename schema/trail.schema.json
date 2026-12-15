@@ -1,0 +1,120 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/ndsx-fr/sitetrail/main/schema/trail.schema.json",
+  "title": "Sitetrail trail",
+  "description": "How AI agents can complete key tasks on a website, and where they get stuck. Version 0.1.",
+  "type": "object",
+  "required": ["version", "generatedAt", "tool", "site", "score", "pages", "flows", "findings"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "version": { "const": "0.1" },
+    "generatedAt": { "type": "string", "format": "date-time" },
+    "tool": {
+      "type": "object",
+      "required": ["name", "version"],
+      "properties": { "name": { "type": "string" }, "version": { "type": "string" } }
+    },
+    "site": {
+      "type": "object",
+      "required": ["origin", "name"],
+      "properties": { "origin": { "type": "string", "format": "uri" }, "name": { "type": "string" } }
+    },
+    "options": { "type": "object" },
+    "stats": {
+      "type": "object",
+      "properties": { "pages": { "type": "integer" }, "durationMs": { "type": "integer" } }
+    },
+    "score": { "$ref": "#/$defs/scores" },
+    "pages": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["url", "title"],
+        "properties": {
+          "url": { "type": "string" },
+          "title": { "type": "string" },
+          "lang": { "type": "string" },
+          "screenshot": { "$ref": "#/$defs/screenshot" }
+        }
+      }
+    },
+    "flows": { "type": "array", "items": { "$ref": "#/$defs/flow" } },
+    "findings": { "type": "array", "items": { "$ref": "#/$defs/finding" } }
+  },
+  "$defs": {
+    "scores": {
+      "type": "object",
+      "required": ["structural", "visual", "overall"],
+      "properties": {
+        "structural": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "visual": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "overall": { "type": "integer", "minimum": 0, "maximum": 100 }
+      }
+    },
+    "screenshot": {
+      "type": ["object", "null"],
+      "properties": { "path": { "type": "string" }, "width": { "type": "integer" }, "height": { "type": "integer" } }
+    },
+    "target": {
+      "type": ["object", "null"],
+      "required": ["role", "name", "text", "css"],
+      "properties": {
+        "role": { "type": "string" },
+        "name": { "type": "string", "description": "Accessible name" },
+        "text": { "type": "string", "description": "Visible text" },
+        "css": { "type": "string", "description": "Fallback CSS selector" }
+      }
+    },
+    "flow": {
+      "type": "object",
+      "required": ["id", "kind", "goal", "startUrl", "status", "steps", "score"],
+      "properties": {
+        "id": { "type": "string" },
+        "kind": { "enum": ["contact", "quote", "booking", "newsletter", "search", "login", "signup", "checkout"] },
+        "goal": { "type": "string" },
+        "startUrl": { "type": "string" },
+        "formIndex": { "type": "integer" },
+        "cta": { "$ref": "#/$defs/target" },
+        "status": { "enum": ["traced", "failed"] },
+        "error": { "type": "string" },
+        "screenshot": { "$ref": "#/$defs/screenshot" },
+        "score": { "$ref": "#/$defs/scores" },
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["action", "url", "performed", "locator"],
+            "properties": {
+              "action": { "enum": ["goto", "fill", "select", "check", "click", "submit"] },
+              "url": { "type": "string" },
+              "target": { "$ref": "#/$defs/target" },
+              "value": { "type": "string" },
+              "performed": { "type": "boolean", "description": "False for irreversible steps skipped in safe mode" },
+              "locator": { "enum": ["role", "label", "text", "css", "none"] },
+              "note": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "finding": {
+      "type": "object",
+      "required": ["id", "rule", "lens", "severity", "title", "fix", "url", "pages"],
+      "properties": {
+        "id": { "type": "string" },
+        "rule": { "type": "string", "description": "Stable rule id, for example icon-only-control" },
+        "lens": { "enum": ["structural", "visual"] },
+        "severity": { "enum": ["critical", "major", "minor"] },
+        "title": { "type": "string" },
+        "fix": { "type": "string" },
+        "url": { "type": "string" },
+        "pages": { "type": "array", "items": { "type": "string" } },
+        "target": { "$ref": "#/$defs/target" },
+        "rect": {
+          "type": ["object", "null"],
+          "properties": { "x": { "type": "number" }, "y": { "type": "number" }, "width": { "type": "number" }, "height": { "type": "number" } }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>Devis | Atelier Test</title><link rel="stylesheet" href="/style.css"></head>
+<body>
+<h1>Demande de devis</h1>
+<form action="/devis" method="post">
+  <label for="d-email">E-mail</label><input id="d-email" type="email" name="email" required>
+  <input type="text" name="budget">
+  <input type="text" name="ville" placeholder="Ville">
+  <textarea name="details" aria-label="Votre projet"></textarea>
+  <div class="g-recaptcha" data-sitekey="test"></div>
+  <button type="submit">Demander mon devis</button>
+</form>
+</body>
+</html>

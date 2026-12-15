@@ -1,0 +1,46 @@
+{
+  "name": "sitetrail",
+  "version": "0.1.0",
+  "description": "Turn any website into a trail AI agents can follow.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "sitetrail": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "schema"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ndsx-fr/sitetrail.git"
+  },
+  "homepage": "https://ndsx.fr",
+  "keywords": [
+    "ai-agents",
+    "accessibility",
+    "playwright",
+    "computer-use",
+    "agent-readiness"
+  ],
+  "scripts": {
+    "dev": "bun run src/cli.ts",
+    "build": "bun build src/cli.ts --target=node --outdir=dist --external playwright",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check src tests",
+    "format": "biome check --write src tests",
+    "test": "bun test",
+    "check": "bun run typecheck && bun run lint && bun test"
+  },
+  "dependencies": {
+    "playwright": "^1.66.0"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}

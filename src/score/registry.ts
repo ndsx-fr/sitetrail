@@ -1,0 +1,20 @@
+import type { Detector } from "./detector";
+import * as structural from "./detectors/structural";
+import * as visual from "./detectors/visual";
+
+/** Add a detector by adding a file and one entry here. */
+export const DEFAULT_DETECTORS: readonly Detector[] = [
+  structural.unnamedControl,
+  structural.unlabeledField,
+  structural.placeholderOnlyField,
+  structural.nonSemanticClickable,
+  structural.formWithoutSubmit,
+  structural.missingTitle,
+  structural.missingLang,
+  visual.iconOnlyControl,
+  visual.tinyTarget,
+  visual.occludedTarget,
+  visual.hoverOnlyMenu,
+  visual.captcha,
+  visual.consentWall,
+];
