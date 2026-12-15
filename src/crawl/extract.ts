@@ -23,6 +23,57 @@ export function extractPage(): ExtractResult {
   const clean = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim();
   const MAX_ELEMENTS = 1500;
 
+  // Shop platforms ship these hooks in their themes (Shopify, WooCommerce, Magento, PrestaShop,
+  // BigCommerce, OpenCart, Snipcart, ...): they stay the same whatever the store's language.
+  const ADD_TO_CART_MARKERS = [
+    "#product-addtocart-button",
+    ".tocart",
+    '[data-button-action="add-to-cart"]',
+    "[data-add-to-cart]",
+    "form[data-add-to-cart] [type=submit]",
+    ".single_add_to_cart_button",
+    ".add_to_cart_button",
+    ".ajax_add_to_cart",
+    'button[name="add-to-cart"]',
+    ".add-to-cart[data-pid]",
+    ".snipcart-add-item",
+    "product-form [type=submit]",
+    'form[action*="/cart/add"] [type=submit]',
+    'form[action*="/cart/add"] button[name="add"]',
+    '[data-action="add-to-cart"]',
+  ];
+  // Confirm buttons of the payment step: never a way into checkout, even with a checkout-like class.
+  const PLACE_ORDER_MARKERS = [
+    "#place_order",
+    '[name="woocommerce_checkout_place_order"]',
+    ".place-order",
+    "#payment-confirmation",
+  ];
+  const CHECKOUT_MARKERS = [
+    '[name="checkout"]',
+    "#top-cart-btn-checkout",
+    '[data-role="proceed-to-checkout"]',
+    ".checkout-button",
+    ".wc-block-cart__submit-button",
+    ".checkout-btn",
+    ".begin-checkout-btn",
+    'a[href$="/commerce/goto-checkout"]',
+    'a[href*="/checkout"]:not([href$="/checkout/cart"]):not([href$="/checkout/cart/"])',
+  ];
+  const CART_MARKERS = [
+    "#cart-icon-bubble",
+    ".minicart-link",
+    "a.showcart",
+    ".wc-forward",
+    ".added_to_cart",
+    'a[href$="/cart"]',
+    'a[href*="/cart?"]',
+    'a[href$="/cart.php"]',
+    'a[href*="controller=cart"]',
+    'a[href$="/checkout/cart"]',
+    'a[href$="/checkout/cart/"]',
+  ];
+
   const cssPath = (el: Element): string => {
     if (el.id && /^[A-Za-z][\w-]*$/.test(el.id)) return `#${el.id}`;
     const parts: string[] = [];
@@ -160,6 +211,15 @@ export function extractPage(): ExtractResult {
     return form ? forms.indexOf(form) : -1;
   };
 
+  const commerceOf = (el: Element): ElementInfo["commerce"] => {
+    const matchesAny = (selectors: readonly string[]) => selectors.some((sel) => el.matches(sel));
+    if (matchesAny(ADD_TO_CART_MARKERS)) return "add-to-cart";
+    if (PLACE_ORDER_MARKERS.some((sel) => el.closest(sel))) return "";
+    if (matchesAny(CHECKOUT_MARKERS)) return "checkout";
+    if (matchesAny(CART_MARKERS)) return "cart";
+    return "";
+  };
+
   const SEMANTIC =
     'a[href],button,input:not([type="hidden"]),select,textarea,summary,[role="button"],[role="link"],[role="menuitem"],[role="tab"],[role="checkbox"],[role="switch"],[onclick],[tabindex]:not([tabindex="-1"])';
   const candidates = new Set<Element>(Array.from(document.querySelectorAll(SEMANTIC)));
@@ -205,6 +265,7 @@ export function extractPage(): ExtractResult {
         height: Math.round(r.height),
       },
       formIndex: formIndexOf(el),
+      commerce: commerceOf(el),
     });
   }
 

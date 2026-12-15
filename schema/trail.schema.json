@@ -242,6 +242,10 @@
         "cta": {
           "$ref": "#/$defs/target"
         },
+        "addsToCart": {
+          "type": "boolean",
+          "description": "The call to action puts a product in the cart; the journey goes on to the checkout"
+        },
         "status": {
           "enum": [
             "traced",
