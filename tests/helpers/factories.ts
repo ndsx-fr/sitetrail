@@ -33,6 +33,7 @@ export const field = (over: Partial<FieldInfo> = {}): FieldInfo => ({
   text: "",
   css: "#name",
   fieldName: "name",
+  autocomplete: "",
   required: false,
   options: [],
   ...over,
@@ -45,6 +46,7 @@ export const form = (over: Partial<FormInfo> = {}): FormInfo => ({
   method: "post",
   fields: [],
   submit: { role: "button", name: "Send", text: "Send", css: "#send" },
+  controlNames: [],
   text: "",
   ...over,
 });

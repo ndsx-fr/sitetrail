@@ -38,6 +38,8 @@ export interface FieldInfo extends Target {
   tag: string;
   type: string;
   fieldName: string;
+  /** Lowercased, trimmed HTML autocomplete attribute; "" when absent. */
+  autocomplete: string;
   required: boolean;
   options: string[];
 }
@@ -49,6 +51,11 @@ export interface FormInfo {
   method: string;
   fields: FieldInfo[];
   submit: Target | null;
+  /**
+   * name attributes of hidden inputs and submit buttons. Platforms mark their forms there
+   * (Shopify: id + add, WooCommerce: add-to-cart), whatever the visible language.
+   */
+  controlNames: string[];
   text: string;
 }
 
