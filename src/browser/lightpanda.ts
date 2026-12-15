@@ -4,6 +4,7 @@ import { createServer } from "node:net";
 import { delimiter, join } from "node:path";
 import { type Browser, type BrowserContext, chromium } from "playwright";
 import type { BrowserProvider } from "./browser";
+import { applyRequestPolicy, type RequestPolicy } from "./request-policy";
 
 /** Finds the Lightpanda binary: $LIGHTPANDA_BIN, then PATH. */
 export function findLightpanda(env: NodeJS.ProcessEnv = process.env): string | null {
@@ -80,8 +81,12 @@ export class LightpandaProvider implements BrowserProvider {
     }
   }
 
-  newContext(): Promise<BrowserContext> {
-    return this.browser.newContext();
+  async newContext(options: Partial<RequestPolicy> = {}): Promise<BrowserContext> {
+    const context = await this.browser.newContext();
+    if (options.blockMutations) {
+      await applyRequestPolicy(context, { ...options, blockMedia: false });
+    }
+    return context;
   }
 
   async close(): Promise<void> {
