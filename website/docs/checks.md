@@ -10,6 +10,7 @@ Each check has an id (shown in the report and in `trail.json`), a lens and a sev
 |---|---|---|
 | [`unnamed-control`](#unnamed-control) | structural | critical |
 | [`unlabeled-field`](#unlabeled-field) | structural | major |
+| [`missing-autocomplete`](#missing-autocomplete) | structural | minor |
 | [`placeholder-only-label`](#placeholder-only-label) | visual | minor |
 | [`non-semantic-clickable`](#non-semantic-clickable) | structural | major |
 | [`form-without-submit`](#form-without-submit) | structural | major |
@@ -58,6 +59,22 @@ A form field has no label. The agent does not know what to type.
 <label for="company">Company</label>
 <input id="company" type="text" name="company" autocomplete="organization">
 ```
+
+### `missing-autocomplete`
+
+A field that holds personal data (email, phone, first or last name, company, address, postal code, city, country, password) has no `autocomplete` token. Browsers cannot offer to fill it, and an agent has to guess what the field expects.
+
+```html
+<!-- Before -->
+<label for="mail">Email</label>
+<input id="mail" type="email" name="mail">
+
+<!-- After -->
+<label for="mail">Email</label>
+<input id="mail" type="email" name="mail" autocomplete="email">
+```
+
+Passwords take `autocomplete="new-password"` on a signup form and `autocomplete="current-password"` on a login form.
 
 ### `placeholder-only-label`
 

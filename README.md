@@ -47,6 +47,7 @@ Report: ./sitetrail-out/report.html
 |---|---|---|
 | `unnamed-control` | structural | A button or link with no name: nothing to target. |
 | `unlabeled-field` | structural | A field with no label: the agent guesses what to type. |
+| `missing-autocomplete` | structural | A personal-data field (email, phone, name, address) with no `autocomplete` token: autofill and agents cannot fill it reliably. |
 | `non-semantic-clickable` | structural | A clickable `div`: not seen as clickable. |
 | `form-without-submit` | structural | No way to send the form. |
 | `no-semantic-locator` | structural | Only findable by its position in the page. |

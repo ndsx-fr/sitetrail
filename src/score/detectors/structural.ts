@@ -1,4 +1,5 @@
-import type { ElementInfo, FindingDraft } from "../../core/types";
+import { autofillToken } from "../../core/autofill";
+import type { ElementInfo, FieldInfo, FindingDraft } from "../../core/types";
 import type { Detector } from "../detector";
 
 const CONTROL_ROLES = new Set([
@@ -65,6 +66,91 @@ export const placeholderOnlyField: Detector = {
         target: target(el),
         rect: el.rect,
       })),
+};
+
+const SKIPPED_FIELD_TYPES = new Set([
+  "hidden",
+  "checkbox",
+  "radio",
+  "search",
+  "submit",
+  "button",
+  "reset",
+  "image",
+  "file",
+]);
+
+/** Personal-data fields, the autofill token each should carry. The first matching entry wins. */
+const PERSONAL_DATA_FIELDS: readonly {
+  what: string;
+  inputType?: string;
+  hint: RegExp;
+  token: string;
+}[] = [
+  { what: "email", inputType: "email", hint: /e-?mail|courriel/i, token: "email" },
+  {
+    what: "phone",
+    inputType: "tel",
+    hint: /phone|t[ée]l[ée]phone|\btel\b|\btél\b|mobile|portable/i,
+    token: "tel",
+  },
+  { what: "first name", hint: /first.?name|given.?name|pr[ée]nom/i, token: "given-name" },
+  {
+    what: "last name",
+    hint: /last.?name|surname|family.?name|nom de famille/i,
+    token: "family-name",
+  },
+  { what: "name", hint: /full.?name|nom complet|\bnom\b/i, token: "name" },
+  {
+    what: "company",
+    hint: /company|organi[sz]ation|soci[ée]t[ée]|entreprise/i,
+    token: "organization",
+  },
+  { what: "address", hint: /street|address|adresse|\brue\b/i, token: "street-address" },
+  { what: "postal code", hint: /postal|postcode|\bzip\b/i, token: "postal-code" },
+  { what: "city", hint: /\bcity\b|\bville\b/i, token: "address-level2" },
+  { what: "country", hint: /country|\bpays\b/i, token: "country-name" },
+];
+
+const PASSWORD_FIX =
+  'Add autocomplete="new-password" on a signup form, or autocomplete="current-password" on a login form.';
+
+function personalDataKind(field: FieldInfo): { what: string; fix: string } | null {
+  if (SKIPPED_FIELD_TYPES.has(field.type) || field.role === "searchbox") return null;
+  if (field.type === "password") return { what: "password", fix: PASSWORD_FIX };
+  const label = `${field.name} ${field.fieldName}`;
+  if (/search|recherche|card|carte/i.test(label)) return null;
+  const entry = PERSONAL_DATA_FIELDS.find(
+    (candidate) => candidate.inputType === field.type || candidate.hint.test(label),
+  );
+  if (!entry) return null;
+  return {
+    what: entry.what,
+    fix: `Add autocomplete="${entry.token}" so browsers and agents can fill it.`,
+  };
+}
+
+export const missingAutocomplete: Detector = {
+  rule: "missing-autocomplete",
+  lens: "structural",
+  detect: (page) =>
+    page.forms.flatMap((form) =>
+      form.fields.flatMap<FindingDraft>((field) => {
+        const kind = personalDataKind(field);
+        if (!kind || autofillToken(field.autocomplete) !== "") return [];
+        return [
+          {
+            rule: "missing-autocomplete",
+            lens: "structural",
+            severity: "minor",
+            title: `The ${kind.what} field has no autocomplete attribute`,
+            fix: kind.fix,
+            target: { role: field.role, name: field.name, text: field.text, css: field.css },
+            rect: null,
+          },
+        ];
+      }),
+    ),
 };
 
 export const nonSemanticClickable: Detector = {

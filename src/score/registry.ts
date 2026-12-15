@@ -8,6 +8,7 @@ export const DEFAULT_DETECTORS: readonly Detector[] = [
   structural.unnamedControl,
   structural.unlabeledField,
   structural.placeholderOnlyField,
+  structural.missingAutocomplete,
   structural.nonSemanticClickable,
   structural.formWithoutSubmit,
   structural.missingTitle,
