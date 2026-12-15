@@ -18,7 +18,7 @@
     "type": "git",
     "url": "git+https://github.com/ndsx-fr/sitetrail.git"
   },
-  "homepage": "https://ndsx.fr",
+  "homepage": "https://ndsx-fr.github.io/sitetrail/",
   "keywords": [
     "ai-agents",
     "accessibility",
@@ -42,5 +42,8 @@
     "@biomejs/biome": "^2.6.11",
     "@types/bun": "^1.4.5",
     "typescript": "^7.0.2"
+  },
+  "bugs": {
+    "url": "https://github.com/ndsx-fr/sitetrail/issues"
   }
 }

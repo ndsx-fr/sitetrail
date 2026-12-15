@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sitetrail: is your website ready for AI agents?</title>
+<meta name="description" content="Sitetrail tests your website the way an AI agent would, gives it a score out of 100, and writes the map agents need. Open source, free, by NDSX.">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<meta property="og:title" content="Sitetrail: is your website ready for AI agents?">
+<meta property="og:description" content="Test your site the way ChatGPT, Claude or Skydive would use it. One command, a score out of 100.">
+<meta property="og:type" content="website">
+<style>
+  :root {
+    --bg: #fafafa; --surface: #fff; --ink: #000; --muted: #5f5f5f; --line: #e3e3e3;
+    --dark: #000; --on-dark: #fff; --on-dark-muted: #a1a1a0; --line-dark: #262626;
+    --accent: #1f5a43; --accent-bright: #a6dc6a; --mark: #f3d35b; --radius: 14px;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  a { color: inherit; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+  header.top { display: flex; align-items: center; justify-content: space-between; padding: 20px 0; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; text-decoration: none; font-size: 18px; }
+  .brand img { width: 32px; height: 32px; }
+  nav.links { display: flex; gap: 20px; font-size: 15px; }
+  nav.links a { text-decoration: none; color: var(--muted); }
+  nav.links a:hover { color: var(--ink); }
+  .hero { padding: 64px 0 56px; }
+  .eyebrow { display: inline-block; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); margin-bottom: 16px; }
+  h1 { font-size: clamp(36px, 6vw, 60px); line-height: 1.05; letter-spacing: -.02em; margin: 0 0 20px; max-width: 15ch; }
+  h1 mark { background: linear-gradient(transparent 60%, var(--mark) 60%); color: inherit; }
+  .lead { font-size: 20px; color: var(--muted); max-width: 60ch; margin: 0 0 32px; }
+  .command { display: flex; align-items: center; gap: 12px; background: var(--dark); color: var(--on-dark); border-radius: var(--radius); padding: 16px 20px; font: 16px var(--mono); max-width: 560px; }
+  .command span { color: var(--accent-bright); user-select: none; }
+  .command code { flex: 1; overflow-x: auto; white-space: nowrap; }
+  .command button { background: none; border: 1px solid var(--line-dark); color: var(--on-dark-muted); border-radius: 8px; padding: 6px 12px; font: 13px system-ui; cursor: pointer; }
+  .command button:hover { color: var(--on-dark); border-color: var(--on-dark-muted); }
+  .note { font-size: 14px; color: var(--muted); margin-top: 12px; }
+  section { padding: 56px 0; border-top: 1px solid var(--line); }
+  h2 { font-size: 30px; letter-spacing: -.01em; margin: 0 0 12px; }
+  .sub { color: var(--muted); margin: 0 0 32px; max-width: 64ch; }
+  .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; }
+  .card h3 { margin: 0 0 8px; font-size: 18px; }
+  .card p { margin: 0; color: var(--muted); font-size: 15px; }
+  .steps { counter-reset: step; display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+  .steps .card::before { counter-increment: step; content: counter(step); display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--ink); color: var(--bg); font-weight: 700; font-size: 14px; margin-bottom: 12px; }
+  table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; font-size: 15px; }
+  th, td { text-align: left; padding: 12px 16px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  tr:last-child td { border-bottom: 0; }
+  td code { font: 13px var(--mono); background: var(--bg); padding: 2px 6px; border-radius: 6px; white-space: nowrap; }
+  .score { display: flex; gap: 24px; flex-wrap: wrap; }
+  .score .card { flex: 1; min-width: 220px; text-align: center; }
+  .score strong { display: block; font-size: 44px; letter-spacing: -.02em; }
+  .warn { background: #fff8d6; border: 1px solid #ecd77c; border-radius: var(--radius); padding: 18px 22px; }
+  .dark { background: var(--dark); color: var(--on-dark); border-radius: 20px; padding: 40px; }
+  .dark p { color: var(--on-dark-muted); max-width: 60ch; }
+  .button { display: inline-block; background: var(--accent-bright); color: #000; font-weight: 600; text-decoration: none; padding: 12px 20px; border-radius: 10px; margin-right: 12px; }
+  .button.ghost { background: none; color: var(--on-dark); border: 1px solid var(--line-dark); }
+  footer { padding: 40px 0 56px; color: var(--muted); font-size: 14px; }
+  @media (max-width: 640px) { nav.links { display: none; } .dark { padding: 28px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="./"><img src="logo.svg" alt="">Sitetrail</a>
+    <nav class="links" aria-label="Sections">
+      <a href="#how">How it works</a>
+      <a href="#checks">Checks</a>
+      <a href="#safety">Safety</a>
+      <a href="https://github.com/ndsx-fr/sitetrail">GitHub</a>
+    </nav>
+  </header>
+
+  <main>
+    <div class="hero">
+      <span class="eyebrow">Open source · free · by NDSX</span>
+      <h1>Is your website <mark>ready for AI agents</mark>?</h1>
+      <p class="lead">More and more of your future clients will reach you through an agent: ChatGPT, Claude, or Skydive clicking through your site for them. Sitetrail tests your site the way those agents use it, gives it a score out of 100, and writes the map they need.</p>
+      <div class="command">
+        <span>$</span><code id="cmd">npx sitetrail https://your-site.com</code>
+        <button type="button" id="copy">Copy</button>
+      </div>
+      <p class="note">Needs Node 20+. The first run downloads a browser. Scan only sites you own.</p>
+    </div>
+
+    <section id="how">
+      <h2>How it works</h2>
+      <p class="sub">It explores like a search engine, then acts like a visitor.</p>
+      <div class="steps">
+        <div class="card"><h3>Crawl</h3><p>Reads your sitemaps and robots.txt, follows your links, and maps how many clicks each page is from home.</p></div>
+        <div class="card"><h3>Find your flows</h3><p>Contact, quote, booking, login, newsletter, and for shops the whole purchase.</p></div>
+        <div class="card"><h3>Walk them</h3><p>Starts on the home page and clicks through, like an agent would. Forms get fake data. Nothing is sent, nothing is paid.</p></div>
+        <div class="card"><h3>Score</h3><p>Two scores: for agents that read the page code, and for agents that look at the screen.</p></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>What you get</h2>
+      <div class="grid">
+        <div class="card"><h3>report.html</h3><p>Your score, each flow step by step, and every issue with how to fix it.</p></div>
+        <div class="card"><h3>agents.md</h3><p>A plain-language map of your site's flows, to publish for agents.</p></div>
+        <div class="card"><h3>SKILL.md</h3><p>A skill that teaches ChatGPT or Codex to complete your flows.</p></div>
+        <div class="card"><h3>trail.json</h3><p>The full result in a versioned format, with a JSON Schema.</p></div>
+        <div class="card"><h3>Playwright tests</h3><p>One test per flow, so your CI fails when a flow breaks.</p></div>
+      </div>
+    </section>
+
+    <section id="checks">
+      <h2>What it checks</h2>
+      <p class="sub">The things that make an agent give up on a site, in plain words.</p>
+      <table>
+        <thead><tr><th>Check</th><th>What goes wrong</th></tr></thead>
+        <tbody>
+          <tr><td><code>unnamed-control</code></td><td>A button or link with no name: the agent cannot tell what it does.</td></tr>
+          <tr><td><code>unlabeled-field</code></td><td>A form field with no label: the agent guesses what to type.</td></tr>
+          <tr><td><code>js-only-links</code></td><td>Links that only appear after JavaScript runs: tools that read the raw page never see them.</td></tr>
+          <tr><td><code>broken-link</code></td><td>A link that leads to an error page.</td></tr>
+          <tr><td><code>orphan-page</code></td><td>In your sitemap, but no page links to it.</td></tr>
+          <tr><td><code>missing-product-data</code></td><td>A product page without structured price and stock data.</td></tr>
+          <tr><td><code>no-path-to-checkout</code></td><td>After "add to cart", nothing leads to the checkout.</td></tr>
+          <tr><td><code>hover-only-menu</code></td><td>Menu links that only appear on mouse hover.</td></tr>
+          <tr><td><code>consent-wall</code>, <code>captcha</code></td><td>A banner or a CAPTCHA that blocks the way.</td></tr>
+        </tbody>
+      </table>
+      <p class="note">And more: covered buttons, tiny targets, icon-only buttons, clickable <code>div</code>s, deep pages. <a href="https://github.com/ndsx-fr/sitetrail#what-it-checks">Full list</a>.</p>
+    </section>
+
+    <section>
+      <h2>Before and after</h2>
+      <div class="score">
+        <div class="card"><strong>45</strong><p>Demo site with common problems</p></div>
+        <div class="card"><strong>100</strong><p>Same site, fixed</p></div>
+        <div class="card"><strong>100</strong><p>ndsx.fr, in about 5 seconds</p></div>
+      </div>
+    </section>
+
+    <section id="safety">
+      <h2>Safe by default</h2>
+      <div class="warn"><strong>Only scan sites you own or are allowed to test.</strong> Sitetrail visits pages and fills forms, so it is a tool for your own site, not other people's.</div>
+      <div class="grid" style="margin-top:16px">
+        <div class="card"><h3>Polite</h3><p>Follows robots.txt, crawl delays, noindex and nofollow, and names itself in its user agent.</p></div>
+        <div class="card"><h3>Never sends</h3><p>Forms are filled with fake data and never submitted. Checkouts are never paid.</p></div>
+        <div class="card"><h3>Local</h3><p>Runs on your machine. No account, no data sent anywhere.</p></div>
+      </div>
+    </section>
+
+    <section>
+      <div class="dark">
+        <h2>Want every issue fixed?</h2>
+        <p>Sitetrail tells you what blocks agents. NDSX, the studio behind it, fixes it all: labels, links, product data, flows, and the files agents read.</p>
+        <a class="button" href="https://ndsx.fr/services/preparation-agents-ia">See the NDSX package</a>
+        <a class="button ghost" href="https://github.com/ndsx-fr/sitetrail">Read the code</a>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    MIT license · Made by <a href="https://ndsx.fr">NDSX</a>, web studio in Lille, France ·
+    <a href="https://www.npmjs.com/package/sitetrail">npm</a> ·
+    <a href="https://github.com/ndsx-fr/sitetrail/blob/main/CHANGELOG.md">Changelog</a>
+  </footer>
+</div>
+<script>
+  document.getElementById("copy").addEventListener("click", async (event) => {
+    await navigator.clipboard.writeText(document.getElementById("cmd").textContent);
+    event.target.textContent = "Copied";
+    setTimeout(() => { event.target.textContent = "Copy"; }, 1500);
+  });
+</script>
+</body>
+</html>

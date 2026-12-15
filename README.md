@@ -1,5 +1,7 @@
 # Sitetrail
 
+[![CI](https://github.com/ndsx-fr/sitetrail/actions/workflows/ci.yml/badge.svg)](https://github.com/ndsx-fr/sitetrail/actions/workflows/ci.yml) [![npm](https://img.shields.io/npm/v/sitetrail)](https://www.npmjs.com/package/sitetrail) [![Website](https://img.shields.io/badge/site-ndsx--fr.github.io%2Fsitetrail-1f5a43)](https://ndsx-fr.github.io/sitetrail/)
+
 **Map your website for the way your next customers will use it: through AI agents.**
 
 People are starting to hand the mouse to an agent. "Book me a table", "ask this carpenter for a
