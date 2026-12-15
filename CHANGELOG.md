@@ -5,8 +5,11 @@ its own `version` field.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-15
+
 ### Added
 - Sitemap seeds: `Sitemap:` lines in robots.txt, sitemap indexes, `/sitemap.xml`.
+- Documentation site: guides, every check with a before and after, CLI and `trail.json` reference.
 - `noindex`/`nofollow` (meta robots, `X-Robots-Tag`) and `rel=nofollow` are honored; redirects
   and `rel=canonical` fold duplicate URLs into one page.
 - Link graph per page: click depth, inbound links, sitemap membership.
@@ -31,6 +34,7 @@ its own `version` field.
 First version: crawl, flow discovery, safe tracing, two-lens score, `report.html`,
 `trail.json`, `agents.md`, `SKILL.md`, Playwright specs, Lightpanda engine.
 
-[Unreleased]: https://github.com/ndsx-fr/sitetrail/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/ndsx-fr/sitetrail/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/ndsx-fr/sitetrail/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/ndsx-fr/sitetrail/releases/tag/v0.1.1
 [0.1.0]: https://github.com/ndsx-fr/sitetrail/releases/tag/v0.1.0

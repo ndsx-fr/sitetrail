@@ -36,5 +36,3 @@ npx sitetrail https://your-site.com
 <a href="checks/"><strong>All checks</strong><span>Every issue Sitetrail can find, with a before and after.</span></a>
 <a href="ci/"><strong>Use it in CI</strong><span>Fail a build when agents can no longer use your site.</span></a>
 </div>
-
-> **Note:** These docs cover the next release (0.2): sitemaps, routes from the home page, shop checkouts and the crawl checks. Until it is out, `npx sitetrail` installs 0.1.1, which has the same commands and options.

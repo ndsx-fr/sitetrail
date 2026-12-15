@@ -1,6 +1,6 @@
 {
   "name": "sitetrail",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Turn any website into a trail AI agents can follow.",
   "license": "MIT",
   "type": "module",
