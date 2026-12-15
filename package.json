@@ -30,10 +30,11 @@
     "dev": "bun run src/cli.ts",
     "build": "bun build src/cli.ts --target=node --outdir=dist --external playwright",
     "typecheck": "tsc --noEmit",
-    "lint": "biome check src tests",
-    "format": "biome check --write src tests",
+    "lint": "biome check src tests website/build.ts website/docs.js",
+    "format": "biome check --write src tests website/build.ts website/docs.js",
     "test": "bun test",
-    "check": "bun run typecheck && bun run lint && bun test"
+    "check": "bun run typecheck && bun run lint && bun test",
+    "docs": "bun website/build.ts"
   },
   "dependencies": {
     "playwright": "^1.66.0"
@@ -41,6 +42,7 @@
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",
     "@types/bun": "^1.4.5",
+    "marked": "^18.4.2",
     "typescript": "^7.0.2"
   },
   "bugs": {

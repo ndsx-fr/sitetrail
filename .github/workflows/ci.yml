@@ -27,6 +27,8 @@ jobs:
         with:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile
+      - name: Build the docs (fails on broken links)
+        run: bun run docs
 
       - name: Cache Playwright browsers
         id: playwright-cache

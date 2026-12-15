@@ -3,3 +3,4 @@ dist/
 sitetrail-out/
 *.log
 .DS_Store
+website/_site/
