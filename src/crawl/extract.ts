@@ -228,6 +228,7 @@ export function extractPage(): ExtractResult {
           text: "",
           css: cssPath(f),
           fieldName: f.getAttribute("name") ?? f.id ?? "",
+          autocomplete: (f.getAttribute("autocomplete") ?? "").trim().toLowerCase(),
           required: (f as HTMLInputElement).required || f.getAttribute("aria-required") === "true",
           options:
             f.tagName === "SELECT"
@@ -256,6 +257,13 @@ export function extractPage(): ExtractResult {
       method: (form.getAttribute("method") ?? "get").toLowerCase(),
       fields,
       submit,
+      controlNames: Array.from(form.elements)
+        .filter((el) => {
+          const type = (el.getAttribute("type") ?? "").toLowerCase();
+          return type === "hidden" || type === "submit" || el.tagName === "BUTTON";
+        })
+        .map((el) => el.getAttribute("name") ?? "")
+        .filter(Boolean),
       text: clean(form.textContent).slice(0, 300),
     };
   });

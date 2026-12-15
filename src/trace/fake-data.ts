@@ -1,20 +1,52 @@
+import { autofillToken, isPaymentToken } from "../core/autofill";
 import type { FieldInfo } from "../core/types";
+
+const TEST_EMAIL = "agent.test@example.com";
+const TEST_PHONE = "+33600000000";
+const TEST_PASSWORD = "Sitetrail-Test-1234!";
+
+/** Values keyed by autofill field name. Checked before any label or name heuristic. */
+const AUTOFILL_VALUES: ReadonlyMap<string, string> = new Map([
+  ["email", TEST_EMAIL],
+  ["tel", TEST_PHONE],
+  ["tel-national", TEST_PHONE],
+  ["given-name", "Test"],
+  ["family-name", "Agent"],
+  ["name", "Test Agent"],
+  ["organization", "Example Company"],
+  ["street-address", "1 rue de Test"],
+  ["address-line1", "1 rue de Test"],
+  ["address-level2", "Lille"],
+  ["address-level1", "Hauts-de-France"],
+  ["postal-code", "59000"],
+  ["country", "FR"],
+  ["country-name", "France"],
+  ["url", "https://example.com"],
+  ["username", "sitetrail-test"],
+  ["bday", "1990-06-15"],
+  ["new-password", TEST_PASSWORD],
+  ["current-password", TEST_PASSWORD],
+]);
 
 /** Clearly fake values, so nobody mistakes a test for a real request. */
 export function fakeValue(field: FieldInfo, now = new Date()): string {
+  const token = autofillToken(field.autocomplete);
+  if (isPaymentToken(token)) return "";
+  const autofillValue = AUTOFILL_VALUES.get(token);
+  if (autofillValue !== undefined) return autofillValue;
   const hint = `${field.fieldName} ${field.name}`.toLowerCase();
   switch (field.type) {
     case "email":
-      return "agent.test@example.com";
+      return TEST_EMAIL;
     case "tel":
-      return "+33600000000";
+      return TEST_PHONE;
     case "url":
       return "https://example.com";
     case "number":
     case "range":
       return "1";
     case "password":
-      return "Sitetrail-Test-1234!";
+      return TEST_PASSWORD;
     case "search":
       return "test";
     case "date": {
@@ -28,8 +60,8 @@ export function fakeValue(field: FieldInfo, now = new Date()): string {
   }
   if (field.tag === "textarea")
     return "Sitetrail test message from an automated agent-readiness scan. Please ignore.";
-  if (/e-?mail|courriel/.test(hint)) return "agent.test@example.com";
-  if (/(t[ée]l|phone|mobile)/.test(hint)) return "+33600000000";
+  if (/e-?mail|courriel/.test(hint)) return TEST_EMAIL;
+  if (/(t[ée]l|phone|mobile)/.test(hint)) return TEST_PHONE;
   if (/(pr[ée]nom|first)/.test(hint)) return "Test";
   if (/(nom|name|last)/.test(hint)) return "Agent";
   if (/(soci[ée]t[ée]|company|entreprise)/.test(hint)) return "Example Company";

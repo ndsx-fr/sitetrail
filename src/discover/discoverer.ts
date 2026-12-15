@@ -1,5 +1,15 @@
-import type { ElementInfo, Flow, FlowEntry, FlowKind, FormInfo, PageSnapshot } from "../core/types";
+import { ADDRESS_TOKENS, autofillToken, isPaymentToken } from "../core/autofill";
+import type {
+  ElementInfo,
+  Flow,
+  FlowEntry,
+  FlowKind,
+  FormInfo,
+  PageSnapshot,
+  Target,
+} from "../core/types";
 import { normalizeUrl } from "../core/url";
+import { hasCalendar } from "./calendar";
 import {
   ADD_TO_CART,
   BOOKING_WORDS,
@@ -23,11 +33,20 @@ export function classifyForm(
 ): FlowKind | null {
   const fields = form.fields;
   if (fields.length === 0) return null;
+  const tokens = fields.map((f) => autofillToken(f.autocomplete));
+  if (tokens.includes("new-password")) return "signup";
+  if (tokens.includes("current-password")) return "login";
+  if (tokens.some(isPaymentToken)) return "checkout";
+
   const types = fields.map((f) => f.type);
   const passwords = types.filter((t) => t === "password").length;
   const hasEmail = fields.some(
-    (f) => f.type === "email" || /e-?mail|courriel/i.test(`${f.fieldName} ${f.name}`),
+    (f, index) =>
+      f.type === "email" ||
+      tokens[index] === "email" ||
+      /e-?mail|courriel/i.test(`${f.fieldName} ${f.name}`),
   );
+  const hasTel = fields.some((f, index) => f.type === "tel" || tokens[index]?.startsWith("tel"));
   const hasTextarea = fields.some((f) => f.tag === "textarea");
   const context = `${page.url} ${page.title} ${form.text} ${form.submit?.name ?? ""}`;
   const textual = fields.filter(
@@ -54,12 +73,14 @@ export function classifyForm(
     fields.some((f) => ["date", "datetime-local", "time"].includes(f.type)) ||
     BOOKING_WORDS.test(context)
   ) {
-    if (hasEmail || fields.some((f) => f.type === "tel")) return "booking";
+    if (hasEmail || hasTel) return "booking";
   }
-  const addressFields = fields.filter((f) =>
-    ADDRESS_FIELD.test(`${f.fieldName} ${f.name} ${f.type === "text" ? "" : f.type}`),
+  const addressFields = fields.filter(
+    (f, index) =>
+      ADDRESS_TOKENS.has(tokens[index] ?? "") ||
+      ADDRESS_FIELD.test(`${f.fieldName} ${f.name} ${f.type === "text" ? "" : f.type}`),
   ).length;
-  if (addressFields >= 2 && (hasEmail || fields.some((f) => f.type === "tel"))) return "checkout";
+  if (addressFields >= 2 && (hasEmail || hasTel)) return "checkout";
   if (QUOTE_WORDS.test(context) && (hasEmail || hasTextarea)) return "quote";
   if (hasEmail && hasTextarea) return "contact";
   return null;
@@ -86,40 +107,114 @@ function formSignature(form: FormInfo): string {
 
 const target = (el: ElementInfo) => ({ role: el.role, name: el.name, text: el.text, css: el.css });
 
-/** The first product page with a visible "add to cart" button: where a purchase starts. */
+const SHOPIFY_CART_ADD = /\/cart\/add(\.js)?(?=[?#]|$)/i;
+const FRENCH_CART_ADD = /\/panier\/ajouter(?=[/?#]|$)/i;
+const WOOCOMMERCE_ADD = /[?&]add-to-cart=/i;
+const PRESTASHOP_CART = /[?&]controller=cart(?=[&#]|$)/i;
+const PRESTASHOP_ADD = /[?&]add=1(?=[&#]|$)/i;
+
+/** Hidden inputs are not in `form.fields` (see extract.ts), so the Shopify "id" check only matches a visible field. */
+export function isAddToCartForm(form: FormInfo): boolean {
+  const action = form.action;
+  if (SHOPIFY_CART_ADD.test(action) || FRENCH_CART_ADD.test(action)) return true;
+  if (WOOCOMMERCE_ADD.test(action)) return true;
+  if (PRESTASHOP_CART.test(action) && PRESTASHOP_ADD.test(action)) return true;
+  const names = [...form.fields.map((f) => f.fieldName), ...form.controlNames];
+  if (names.includes("add-to-cart")) return true;
+  return names.includes("add") && names.includes("id");
+}
+
+function productFormSubmit(page: PageSnapshot): Target | null {
+  if (!page.productData) return null;
+  const candidates = page.forms.filter(
+    (f) => f.submit && f.fields.some((field) => field.tag === "select" || field.type === "number"),
+  );
+  return candidates.length === 1 ? (candidates[0]?.submit ?? null) : null;
+}
+
+function purchaseFlow(page: PageSnapshot, cta: Target): Flow {
+  return {
+    id: "",
+    kind: "checkout",
+    goal: GOALS.checkout,
+    startUrl: page.url,
+    formIndex: -1,
+    cta,
+    route: [],
+  };
+}
+
+/** The first product page with an "add to cart" control: where a purchase starts. */
 function purchaseJourney(pages: readonly PageSnapshot[]): Flow | null {
+  for (const page of pages) {
+    const form = page.forms.find((f) => f.submit && isAddToCartForm(f));
+    if (form?.submit) return purchaseFlow(page, form.submit);
+  }
   for (const page of pages) {
     const button = page.elements.find(
       (el) => el.visible && el.formIndex < 0 && ADD_TO_CART.test(el.name || el.text),
     );
-    if (button) {
-      return {
-        id: "",
-        kind: "checkout",
-        goal: GOALS.checkout,
-        startUrl: page.url,
-        formIndex: -1,
-        cta: target(button),
-        route: [],
-      };
-    }
+    if (button) return purchaseFlow(page, target(button));
   }
   // inside a <form> (common on Shopify and WooCommerce): still a product page
   for (const page of pages) {
     const form = page.forms.find(
       (f) => f.submit && ADD_TO_CART.test(f.submit.name || f.submit.text),
     );
-    if (form?.submit) {
-      return {
-        id: "",
-        kind: "checkout",
-        goal: GOALS.checkout,
-        startUrl: page.url,
-        formIndex: -1,
-        cta: form.submit,
-        route: [],
-      };
+    if (form?.submit) return purchaseFlow(page, form.submit);
+  }
+  for (const page of pages) {
+    const submit = productFormSubmit(page);
+    if (submit) return purchaseFlow(page, submit);
+  }
+  return null;
+}
+
+function withoutQuery(url: string): string {
+  const stripped = new URL(url);
+  stripped.search = "";
+  stripped.hash = "";
+  return stripped.toString();
+}
+
+/** The first visible link or button, outside the calendar page itself, that leads to it. */
+function linkToCalendar(
+  calendarUrl: string,
+  pages: readonly PageSnapshot[],
+): { page: PageSnapshot; el: ElementInfo } | null {
+  const wanted = withoutQuery(calendarUrl);
+  for (const page of pages) {
+    if (withoutQuery(page.url) === wanted) continue;
+    const origin = new URL(page.url).origin;
+    for (const el of page.elements) {
+      if (!el.visible || el.formIndex >= 0 || !el.href) continue;
+      if (!["link", "button"].includes(el.role)) continue;
+      const next = normalizeUrl(el.href, page.url, origin);
+      if (next && withoutQuery(next) === wanted) return { page, el };
     }
+  }
+  return null;
+}
+
+/**
+ * Booking on a page without a form: a calendar of date buttons (holiday rentals, tables).
+ * The flow starts at the link that leads to the calendar. Without such a link the tracer
+ * has nothing to click, so no flow is produced.
+ */
+function calendarJourney(pages: readonly PageSnapshot[]): Flow | null {
+  for (const page of pages) {
+    if (!hasCalendar(page)) continue;
+    const link = linkToCalendar(page.url, pages);
+    if (!link) continue;
+    return {
+      id: "",
+      kind: "booking",
+      goal: GOALS.booking,
+      startUrl: link.page.url,
+      formIndex: -1,
+      cta: target(link.el),
+      route: [],
+    };
   }
   return null;
 }
@@ -214,6 +309,11 @@ export class HeuristicDiscoverer implements FlowDiscoverer {
           route: [],
         });
       }
+    }
+
+    if (!flows.some((flow) => flow.kind === "booking")) {
+      const calendar = calendarJourney(pages);
+      if (calendar) flows.push(calendar);
     }
 
     const counts = new Map<FlowKind, number>();
