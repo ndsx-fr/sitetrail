@@ -1,10 +1,13 @@
 #!/usr/bin/env node
 import { resolve } from "node:path";
-import { ChromiumProvider } from "./browser/browser";
+import { type BrowserProvider, ChromiumProvider } from "./browser/browser";
+import { findLightpanda, LightpandaProvider } from "./browser/lightpanda";
 import { HELP, parseCli } from "./cli-args";
 import { ConsoleLogger } from "./core/logger";
 import { fetchRobots } from "./core/robots";
+import type { RunOptions } from "./core/types";
 import { PlaywrightCrawler } from "./crawl/crawler";
+import { ChromiumVisualPass } from "./crawl/visual-pass";
 import { HeuristicDiscoverer } from "./discover/discoverer";
 import { DEFAULT_EMITTERS } from "./emit/registry";
 import { Pipeline } from "./pipeline";
@@ -37,9 +40,11 @@ async function main(): Promise<number> {
     headed: options.headed,
     userAgentTag: USER_AGENT_TAG,
   });
+  const crawlBrowser = await crawlEngine(options.engine, options.headed, browser, logger);
   try {
     const pipeline = new Pipeline({
-      crawler: new PlaywrightCrawler(browser, robots.policy, logger),
+      crawler: new PlaywrightCrawler(crawlBrowser, robots.policy, logger),
+      visualPass: new ChromiumVisualPass(browser, logger),
       discoverer: new HeuristicDiscoverer(),
       tracer: new PlaywrightTracer(browser, logger),
       scorer: new DetectorScorer(DEFAULT_DETECTORS),
@@ -61,7 +66,36 @@ async function main(): Promise<number> {
     }
     return 0;
   } finally {
+    if (crawlBrowser !== browser) await crawlBrowser.close();
     await browser.close();
+  }
+}
+
+/** auto: Lightpanda when installed (fast crawl), otherwise Chromium. See docs/adr/0009. */
+async function crawlEngine(
+  engine: RunOptions["engine"],
+  headed: boolean,
+  chromium: BrowserProvider,
+  logger: ConsoleLogger,
+): Promise<BrowserProvider> {
+  if (engine === "chromium" || headed) return chromium;
+  const binary = findLightpanda();
+  if (!binary) {
+    if (engine === "lightpanda") {
+      throw new Error(
+        "Lightpanda not found. Install it (https://lightpanda.io) or set LIGHTPANDA_BIN.",
+      );
+    }
+    return chromium;
+  }
+  try {
+    const provider = await LightpandaProvider.launch(binary);
+    logger.info("Engine: Lightpanda (crawl) + Chromium (flows, visual checks)");
+    return provider;
+  } catch (error) {
+    if (engine === "lightpanda") throw error;
+    logger.warn(`Lightpanda failed to start (${(error as Error).message}); using Chromium.`);
+    return chromium;
   }
 }
 

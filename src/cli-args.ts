@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
-import type { RunOptions } from "./core/types";
+import type { EngineName, RunOptions } from "./core/types";
 import { VERSION } from "./version";
 
 export const HELP = `sitetrail ${VERSION}
@@ -13,6 +13,8 @@ Options:
       --max-pages <n>     Pages to crawl (default: 30)
       --max-depth <n>     Link depth from the start page (default: 3)
   -c, --concurrency <n>   Pages in parallel (default: 4)
+  -e, --engine <name>     auto, lightpanda or chromium (default: auto: Lightpanda for the
+                          crawl when installed, Chromium for flows and visual checks)
       --timeout <ms>      Navigation timeout (default: 15000)
       --allow-submit      Perform final submit steps (only on staging sites you control)
       --fail-under <n>    Exit with code 1 if the overall score is below n (for CI)
@@ -42,6 +44,7 @@ export function parseCli(argv: string[]) {
       "max-pages": { type: "string" },
       "max-depth": { type: "string" },
       concurrency: { type: "string", short: "c" },
+      engine: { type: "string", short: "e" },
       timeout: { type: "string" },
       "allow-submit": { type: "boolean", default: false },
       "fail-under": { type: "string" },
@@ -52,11 +55,16 @@ export function parseCli(argv: string[]) {
       version: { type: "boolean", short: "v", default: false },
     },
   });
+  const engine = (values.engine ?? "auto") as EngineName;
+  if (!["auto", "chromium", "lightpanda"].includes(engine)) {
+    throw new Error("--engine must be auto, lightpanda or chromium");
+  }
   const raw = positionals[0];
   const url = raw && !/^https?:\/\//i.test(raw) ? `https://${raw}` : raw;
   const options: RunOptions | null = url
     ? {
         url,
+        engine,
         maxPages: Math.max(1, intOption(values["max-pages"], 30, "max-pages")),
         maxDepth: intOption(values["max-depth"], 3, "max-depth"),
         concurrency: Math.max(1, Math.min(16, intOption(values.concurrency, 4, "concurrency"))),

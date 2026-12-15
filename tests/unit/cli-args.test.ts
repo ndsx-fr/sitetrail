@@ -29,6 +29,12 @@ test("flags are parsed and clamped", () => {
   expect(cli.quiet).toBe(true);
 });
 
+test("engine defaults to auto and is validated", () => {
+  expect(parseCli(["a.com"]).options?.engine).toBe("auto");
+  expect(parseCli(["a.com", "-e", "lightpanda"]).options?.engine).toBe("lightpanda");
+  expect(() => parseCli(["a.com", "--engine", "firefox"])).toThrow();
+});
+
 test("no URL means no options", () => {
   expect(parseCli([]).options).toBeNull();
   expect(() => parseCli(["a.com", "--max-pages", "x"])).toThrow();

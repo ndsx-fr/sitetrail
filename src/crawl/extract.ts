@@ -42,14 +42,18 @@ export function extractPage(): ExtractResult {
     return parts.join(" > ");
   };
 
+  // "Visually hidden" (sr-only) elements such as skip links are clipped to 1px: not on screen.
   const isVisible = (el: Element): boolean => {
     const style = getComputedStyle(el);
     if (style.display === "none" || style.visibility === "hidden" || Number(style.opacity) === 0) {
       return false;
     }
     const r = el.getBoundingClientRect();
-    return r.width > 0 && r.height > 0;
+    return r.width > 1 && r.height > 1;
   };
+
+  // Honeypots and decoys: hidden from assistive tech on purpose, never meant to be filled.
+  const isDecoy = (el: Element): boolean => Boolean(el.closest('[aria-hidden="true"], [inert]'));
 
   const textOf = (ids: string) =>
     clean(
@@ -210,7 +214,7 @@ export function extractPage(): ExtractResult {
           return !["hidden", "submit", "button", "reset", "image"].includes(type);
         return tag === "select" || tag === "textarea";
       })
-      .filter(isVisible)
+      .filter((f) => isVisible(f) && !isDecoy(f))
       .map((f) => {
         const [name] = accessibleName(f);
         return {

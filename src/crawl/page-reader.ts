@@ -49,17 +49,23 @@ export async function takeScreenshot(
 /** Reads a loaded page into a snapshot in a single evaluate call. */
 export async function readPage(
   page: Page,
-  options: { consent: ConsentInfo; screenshotDir: string | null; screenshotName: string },
+  options: {
+    consent: ConsentInfo;
+    screenshotDir: string | null;
+    screenshotName: string;
+    layout: boolean;
+  },
 ): Promise<PageSnapshot> {
   const data = await page.evaluate(extractPage);
-  const screenshot = options.screenshotDir
-    ? await takeScreenshot(
-        page,
-        options.screenshotDir,
-        options.screenshotName,
-        data.docHeight,
-      ).catch(() => null)
-    : null;
+  const screenshot =
+    options.screenshotDir && options.layout
+      ? await takeScreenshot(
+          page,
+          options.screenshotDir,
+          options.screenshotName,
+          data.docHeight,
+        ).catch(() => null)
+      : null;
   return {
     url: page.url(),
     title: data.title,
@@ -72,5 +78,6 @@ export async function readPage(
     consent: options.consent,
     docWidth: data.docWidth,
     screenshot,
+    layout: options.layout,
   };
 }

@@ -1,9 +1,10 @@
 import { join } from "node:path";
 
-const ROOT = join(import.meta.dir, "..", "fixtures", "site");
+const FIXTURES = join(import.meta.dir, "..", "fixtures");
 
-/** Serves the fixture site on a random port. Test-only, so Bun APIs are fine here. */
-export function serveFixture() {
+/** Serves a fixture site on a random port. Test-only, so Bun APIs are fine here. */
+export function serveFixture(name: "site" | "site-fixed" = "site") {
+  const ROOT = join(FIXTURES, name);
   const server = Bun.serve({
     port: 0,
     async fetch(req) {

@@ -71,6 +71,30 @@ describe("detectors", () => {
     expect(stuck?.severity).toBe("major");
   });
 
+  test("each detector declares the lens of its findings", () => {
+    const snapshot = page({
+      title: "",
+      lang: "",
+      captcha: true,
+      hoverOnlyMenus: [".m:hover .s"],
+      consent: { found: true, dismissed: true, text: "" },
+      forms: [form({ fields: [field({ name: "" })], submit: null })],
+      elements: [
+        element({
+          name: "",
+          text: "",
+          occluded: true,
+          rect: { x: 0, y: 0, width: 10, height: 10 },
+        }),
+        element({ role: "generic", tag: "div", nonSemanticClickable: true }),
+        element({ formIndex: 0, role: "textbox", nameSource: "placeholder", text: "" }),
+      ],
+    });
+    for (const detector of DEFAULT_DETECTORS) {
+      for (const finding of detector.detect(snapshot)) expect(finding.lens).toBe(detector.lens);
+    }
+  });
+
   test("hidden elements are ignored", () => {
     expect(rulesFor(page({ elements: [element({ visible: false, name: "", text: "" })] }))).toEqual(
       [],

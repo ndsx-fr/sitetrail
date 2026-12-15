@@ -65,6 +65,23 @@ test("flows pay for findings on their own steps only", () => {
   expect(result.score.visual).toBeLessThan(85);
 });
 
+test("visual detectors skip pages read without layout (Lightpanda)", () => {
+  const scorer = new DetectorScorer(DEFAULT_DETECTORS);
+  const snapshot = page({ captcha: true, title: "", layout: false });
+  expect(scorer.score([snapshot], [], []).findings.map((f) => f.rule)).toEqual([
+    "missing-page-title",
+  ]);
+});
+
+test("the visual lens covers key pages only", () => {
+  const scorer = new DetectorScorer(DEFAULT_DETECTORS);
+  const home = page({ url: "https://example.com/" });
+  const blog = page({ url: "https://example.com/blog", captcha: true });
+  expect(scorer.score([home, blog], [], []).findings).toEqual([]);
+  const flow = tracedFlow({ startUrl: "https://example.com/blog" });
+  expect(scorer.score([home, blog], [flow], []).findings.map((f) => f.rule)).toEqual(["captcha"]);
+});
+
 test("failed flows are capped at 40", () => {
   const result = new DetectorScorer([]).score([], [tracedFlow({ status: "failed" })], []);
   expect(result.flows[0]?.score.overall).toBe(40);

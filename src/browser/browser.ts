@@ -3,11 +3,17 @@ import { type Browser, type BrowserContext, chromium } from "playwright";
 export const VIEWPORT = { width: 1280, height: 800 };
 
 export interface BrowserProvider {
+  readonly name: string;
+  /** False for engines without rendering: no layout, no screenshots, no visual lens. */
+  readonly rendersLayout: boolean;
   newContext(options?: { blockMedia?: boolean }): Promise<BrowserContext>;
   close(): Promise<void>;
 }
 
 export class ChromiumProvider implements BrowserProvider {
+  readonly name = "chromium";
+  readonly rendersLayout = true;
+
   private constructor(
     private readonly browser: Browser,
     private readonly userAgent: string,

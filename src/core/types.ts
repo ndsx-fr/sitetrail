@@ -71,6 +71,8 @@ export interface PageSnapshot {
   consent: ConsentInfo;
   docWidth: number;
   screenshot: Screenshot | null;
+  /** False when read by an engine without rendering: visual detectors skip the page. */
+  layout: boolean;
 }
 
 export interface Screenshot {
@@ -144,8 +146,11 @@ export interface Scores {
   overall: number;
 }
 
+export type EngineName = "auto" | "chromium" | "lightpanda";
+
 export interface RunOptions {
   url: string;
+  engine: EngineName;
   maxPages: number;
   maxDepth: number;
   concurrency: number;
@@ -161,7 +166,7 @@ export interface Trail {
   tool: { name: string; version: string };
   site: { origin: string; name: string };
   options: Omit<RunOptions, "headed">;
-  stats: { pages: number; durationMs: number };
+  stats: { pages: number; durationMs: number; engine: string };
   score: Scores;
   pages: PageSummary[];
   flows: TracedFlow[];

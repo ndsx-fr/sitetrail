@@ -61,6 +61,7 @@ export const page = (over: Partial<PageSnapshot> = {}): PageSnapshot => ({
   consent: { found: false, dismissed: false, text: "" },
   docWidth: 1280,
   screenshot: null,
+  layout: true,
   ...over,
 });
 
@@ -115,13 +116,14 @@ export const trail = (over: Partial<Trail> = {}): Trail => ({
   site: { origin: "https://example.com", name: "Example <Shop>" },
   options: {
     url: "https://example.com",
+    engine: "auto",
     maxPages: 30,
     maxDepth: 3,
     concurrency: 4,
     timeoutMs: 15000,
     allowSubmit: false,
   },
-  stats: { pages: 1, durationMs: 1000 },
+  stats: { pages: 1, durationMs: 1000, engine: "chromium" },
   score: { structural: 90, visual: 80, overall: 85 },
   pages: [{ url: "https://example.com/contact", title: "Contact", lang: "en", screenshot: null }],
   flows: [tracedFlow()],

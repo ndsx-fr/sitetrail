@@ -12,6 +12,7 @@ describe("normalizeUrl", () => {
     expect(normalizeUrl("/brochure.pdf", `${O}/`, O)).toBeNull();
     expect(normalizeUrl("mailto:a@b.c", `${O}/`, O)).toBeNull();
     expect(normalizeUrl("/logout", `${O}/`, O)).toBeNull();
+    expect(normalizeUrl("/cdn-cgi/l/email-protection", `${O}/`, O)).toBeNull();
   });
   test("sorts query params so duplicates collapse", () => {
     expect(normalizeUrl("/p?b=1&a=2", `${O}/`, O)).toBe(normalizeUrl("/p?a=2&b=1", `${O}/`, O));

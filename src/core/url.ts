@@ -1,6 +1,7 @@
 const SKIPPED_EXTENSIONS =
   /\.(pdf|zip|rar|7z|gz|tar|dmg|exe|msi|jpe?g|png|gif|webp|avif|svg|ico|mp[34]|mov|avi|webm|wav|ogg|woff2?|ttf|eot|css|js|json|xml|rss|txt|docx?|xlsx?|pptx?)$/i;
 const TRACKING_PARAM = /^(utm_\w+|gclid|fbclid|mc_cid|mc_eid|ref)$/i;
+const IGNORED_PATH = /^\/cdn-cgi\//;
 const UNSAFE_PATH = /(logout|log-out|signout|sign-out|deconnexion|delete|supprimer|unsubscribe)/i;
 
 /** Returns a canonical same-origin URL worth crawling, or null. */
@@ -14,6 +15,7 @@ export function normalizeUrl(raw: string, base: string, origin: string): string 
   if (url.protocol !== "http:" && url.protocol !== "https:") return null;
   if (url.origin !== origin) return null;
   if (SKIPPED_EXTENSIONS.test(url.pathname) || UNSAFE_PATH.test(url.pathname)) return null;
+  if (IGNORED_PATH.test(url.pathname)) return null;
   url.hash = "";
   for (const key of [...url.searchParams.keys()]) {
     if (TRACKING_PARAM.test(key)) url.searchParams.delete(key);

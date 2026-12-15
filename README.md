@@ -59,6 +59,18 @@ Report: ./sitetrail-out/report.html
 | `captcha` | visual | A CAPTCHA blocks the flow. |
 | `consent-wall` | visual | A cookie banner covers the page. |
 
+## Before and after
+
+| Site | Score | Issues |
+| --- | --- | --- |
+| Demo site (`tests/fixtures/site`) | 56/100 | 11 |
+| Same site, fixed (`tests/fixtures/site-fixed`) | 100/100 | 0 |
+| ndsx.fr | 100/100 | 0 |
+
+## Fast: Lightpanda for the crawl
+
+With [Lightpanda](https://lightpanda.io) on your PATH (or `LIGHTPANDA_BIN`), Sitetrail crawls and traces with it by default and uses Chromium only to render key pages for the visual lens. Force an engine with `--engine chromium` or `--engine lightpanda`. Scores are the same either way.
+
 ## Safe by default
 
 - Stays on your domain, follows `robots.txt` (RFC 9309), limits pages, depth and speed, and names
@@ -78,6 +90,7 @@ Report: ./sitetrail-out/report.html
     --allow-submit      Perform final submit steps (staging only)
     --fail-under <n>    Exit 1 if the score is below n, for CI
     --json              Print trail.json to stdout
+-e, --engine <name>     auto (default), lightpanda or chromium
     --headed            Show the browser
 ```
 

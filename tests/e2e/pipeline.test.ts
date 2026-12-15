@@ -38,6 +38,7 @@ describe("pipeline on the fixture site", () => {
     ({ trail, files } = await pipeline.run(
       {
         url: server.url,
+        engine: "chromium",
         maxPages: 20,
         maxDepth: 3,
         concurrency: 4,

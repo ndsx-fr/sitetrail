@@ -1,3 +1,4 @@
+import { keyPageUrls } from "../core/key-pages";
 import type { Finding, Lens, PageSnapshot, Scores, Severity, TracedFlow } from "../core/types";
 import type { Detector } from "./detector";
 
@@ -76,8 +77,11 @@ export class DetectorScorer implements Scorer {
     stepFindings: readonly Finding[],
   ): ScoreResult {
     const raw: Finding[] = [...stepFindings];
+    const keyPages = new Set(pages[0] ? keyPageUrls(pages[0].url, flows) : []);
     for (const page of pages) {
+      const visual = page.layout && keyPages.has(page.url);
       for (const detector of this.detectors) {
+        if (detector.lens === "visual" && !visual) continue;
         for (const draft of detector.detect(page)) {
           raw.push({ ...draft, id: "", url: page.url, pages: [page.url] });
         }

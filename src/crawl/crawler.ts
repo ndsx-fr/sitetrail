@@ -17,6 +17,8 @@ export interface CrawlOptions {
 }
 
 export interface Crawler {
+  /** Whether snapshots carry real layout (needed by the visual lens). */
+  readonly rendersLayout: boolean;
   crawl(options: CrawlOptions): Promise<PageSnapshot[]>;
 }
 
@@ -35,6 +37,10 @@ export class PlaywrightCrawler implements Crawler {
     private readonly minIntervalMs = 100,
   ) {}
 
+  get rendersLayout(): boolean {
+    return this.browser.rendersLayout;
+  }
+
   async crawl(options: CrawlOptions): Promise<PageSnapshot[]> {
     const origin = new URL(options.startUrl).origin;
     const start = normalizeUrl(options.startUrl, options.startUrl, origin);
@@ -45,7 +51,7 @@ export class PlaywrightCrawler implements Crawler {
     const queue: QueueItem[] = [{ url: start, depth: 0, priority: 0 }];
     const snapshots: PageSnapshot[] = [];
     const limiter = new RateLimiter(Math.max(this.minIntervalMs, this.robots.crawlDelayMs));
-    const context = await this.browser.newContext({ blockMedia: true });
+    const context = await this.browser.newContext({ blockMedia: this.browser.rendersLayout });
     let consent: ConsentInfo = { found: false, dismissed: false, text: "" };
     let consentChecked = false;
     let inFlight = 0;
@@ -76,6 +82,7 @@ export class PlaywrightCrawler implements Crawler {
           consent,
           screenshotDir: join(options.outDir, "screens"),
           screenshotName: `page-${String(++pageNumber).padStart(3, "0")}`,
+          layout: this.browser.rendersLayout,
         });
         snapshot.url = item.url;
         snapshots.push(snapshot);

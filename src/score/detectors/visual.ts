@@ -7,6 +7,7 @@ const MIN_TINY = 16;
 
 export const iconOnlyControl: Detector = {
   rule: "icon-only-control",
+  lens: "visual",
   detect: (page) =>
     page.elements
       .filter(
@@ -25,6 +26,7 @@ export const iconOnlyControl: Detector = {
 
 export const tinyTarget: Detector = {
   rule: "tiny-target",
+  lens: "visual",
   detect: (page) =>
     page.elements
       .filter(
@@ -48,6 +50,7 @@ export const tinyTarget: Detector = {
 
 export const occludedTarget: Detector = {
   rule: "occluded-target",
+  lens: "visual",
   detect: (page) =>
     page.elements
       .filter((el) => el.visible && el.occluded && el.role !== "generic")
@@ -64,6 +67,7 @@ export const occludedTarget: Detector = {
 
 export const hoverOnlyMenu: Detector = {
   rule: "hover-only-menu",
+  lens: "visual",
   detect: (page) =>
     page.hoverOnlyMenus.map<FindingDraft>((selector) => ({
       rule: "hover-only-menu",
@@ -78,6 +82,7 @@ export const hoverOnlyMenu: Detector = {
 
 export const captcha: Detector = {
   rule: "captcha",
+  lens: "visual",
   detect: (page) =>
     page.captcha
       ? [
@@ -96,6 +101,7 @@ export const captcha: Detector = {
 
 export const consentWall: Detector = {
   rule: "consent-wall",
+  lens: "visual",
   detect: (page) =>
     page.consent.found
       ? [

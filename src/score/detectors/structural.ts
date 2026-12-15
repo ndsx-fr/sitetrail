@@ -16,6 +16,7 @@ const target = (el: ElementInfo) => ({ role: el.role, name: el.name, text: el.te
 
 export const unnamedControl: Detector = {
   rule: "unnamed-control",
+  lens: "structural",
   detect: (page) =>
     page.elements
       .filter((el) => el.visible && CONTROL_ROLES.has(el.role) && !el.name)
@@ -32,6 +33,7 @@ export const unnamedControl: Detector = {
 
 export const unlabeledField: Detector = {
   rule: "unlabeled-field",
+  lens: "structural",
   detect: (page) =>
     page.forms.flatMap((form) =>
       form.fields
@@ -50,6 +52,7 @@ export const unlabeledField: Detector = {
 
 export const placeholderOnlyField: Detector = {
   rule: "placeholder-only-label",
+  lens: "visual",
   detect: (page) =>
     page.elements
       .filter((el) => el.visible && el.formIndex >= 0 && el.nameSource === "placeholder")
@@ -66,6 +69,7 @@ export const placeholderOnlyField: Detector = {
 
 export const nonSemanticClickable: Detector = {
   rule: "non-semantic-clickable",
+  lens: "structural",
   detect: (page) =>
     page.elements
       .filter((el) => el.visible && el.nonSemanticClickable)
@@ -82,6 +86,7 @@ export const nonSemanticClickable: Detector = {
 
 export const formWithoutSubmit: Detector = {
   rule: "form-without-submit",
+  lens: "structural",
   detect: (page) =>
     page.forms
       .filter((form) => form.fields.length > 0 && !form.submit)
@@ -98,6 +103,7 @@ export const formWithoutSubmit: Detector = {
 
 export const missingTitle: Detector = {
   rule: "missing-page-title",
+  lens: "structural",
   detect: (page) =>
     page.title
       ? []
@@ -116,6 +122,7 @@ export const missingTitle: Detector = {
 
 export const missingLang: Detector = {
   rule: "missing-lang",
+  lens: "structural",
   detect: (page) =>
     page.lang
       ? []

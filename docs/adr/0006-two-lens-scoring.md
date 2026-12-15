@@ -21,3 +21,9 @@ for the other.
 ## Consequences
 Detectors are trivial to unit-test and cheap to add. Scores are explainable: every point lost
 maps to a listed finding.
+
+## Addendum (2026-12-15): the visual lens covers key pages only
+The visual lens runs on the home page and the start page of every flow: the pages an agent
+actually looks at to get a task done. This keeps scores identical whichever engine crawled the
+site (see [0009](0009-lightpanda-engine.md)) and keeps a long tail of blog pages from drowning
+the score. The structural lens still covers every crawled page.
