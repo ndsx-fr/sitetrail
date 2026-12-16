@@ -5,6 +5,8 @@ its own `version` field.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-16
+
 ### Added
 - Shop roles read from the platforms' own markup (Magento, WooCommerce, PrestaShop, Shopware,
   Salesforce SFRA, Shopify, Snipcart): add-to-cart, cart and checkout controls are found
@@ -78,7 +80,8 @@ its own `version` field.
 First version: crawl, flow discovery, safe tracing, two-lens score, `report.html`,
 `trail.json`, `agents.md`, `SKILL.md`, Playwright specs, Lightpanda engine.
 
-[Unreleased]: https://github.com/ndsx-fr/sitetrail/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/ndsx-fr/sitetrail/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/ndsx-fr/sitetrail/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/ndsx-fr/sitetrail/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/ndsx-fr/sitetrail/releases/tag/v0.1.1
 [0.1.0]: https://github.com/ndsx-fr/sitetrail/releases/tag/v0.1.0

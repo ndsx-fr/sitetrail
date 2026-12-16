@@ -14,7 +14,7 @@ Its format is described by a [JSON Schema](https://github.com/ndsx-fr/sitetrail/
 {
   "version": "0.2",
   "generatedAt": "2026-12-15T10:00:00.000Z",
-  "tool": { "name": "sitetrail", "version": "0.2.0" },
+  "tool": { "name": "sitetrail", "version": "0.2.1" },
   "site": { "origin": "https://your-site.com", "name": "your-site.com" },
   "stats": { "pages": 24, "durationMs": 6200 },
   "score": { "overall": 85, "structural": 78, "visual": 92 },
